@@ -17,7 +17,7 @@ namespace LFPoke
     /// Lobby fun: while a giantess holds the player in the lobby (level select) and follows the mouse,
     /// clicking her face makes her react, getting more annoyed with every poke (Warcraft 2 style).
     /// </summary>
-    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.4.0")]
+    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.5.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -92,7 +92,10 @@ namespace LFPoke
         private static int _drops;          // survives the lobby reload (runner is DontDestroyOnLoad)
         private ConfigEntry<string> _dropMode;
         private ConfigEntry<float> _shrinkSeconds, _shrinkAmount, _launchUp;
-        private ConfigEntry<string> _slapSound;
+        private ConfigEntry<string> _slapSound, _squeakSound, _crackSound;
+        private ConfigEntry<bool> _jealousy, _twinsLost, _strokePat, _eyeFlinch, _chargePoke, _heartsOn;
+        private ConfigEntry<float> _gentleSpeed;
+        private ConfigEntry<float> _afkSeconds;
         private bool PunishMode => !string.Equals((_dropMode?.Value ?? "").Trim(), "Classic", StringComparison.OrdinalIgnoreCase);
         // Punishment waiting for the reloaded lobby: who put you down, and whether you get shrunk.
         private CharacterType _punishBy = CharacterType.None;
@@ -153,8 +156,8 @@ namespace LFPoke
             _jiggleForce = Config.Bind("Chest", "JiggleForce", 120f, "Physics push on a breast poke (game footsteps use 150-225). 0 = off.");
             _talk = Config.Bind("Talk", "Enabled", true, "Akipo answers with existing game lines (shown as dialogue; voiced if LFTTS is installed).");
             _talkHidden = Config.Bind("Talk", "WhenUIHidden", true, "Also talk when the game UI (dialogue box) is hidden. Off by default: the text can't be seen then, only its start sound is heard.");
-            _talkChance = Config.Bind("Talk", "Chance", 0.35f, "Chance to say a line on a poke when her mood level did not change (a level change always talks).");
-            _talkCooldown = Config.Bind("Talk", "CooldownSeconds", 3f, "Minimum time between two lines.");
+            _talkChance = Config.Bind("Talk", "Chance", 0.25f, "Chance to say a line on a poke when her mood level did not change (a level change always talks).");
+            _talkCooldown = Config.Bind("Talk", "CooldownSeconds", 5f, "Minimum time between two lines.");
             _pokeSound = Config.Bind("Sound", "FaceSound", "ItemNatureGrab", "Sound on a face poke: ItemNatureGrab (picking up regular food), empty = none, Boop (built-in), UIReject (anvil), a game SoundType name (e.g. ItemPaperGrab, UIAccept), or empty = none. Files in sounds/touch override it.");
             _patSound = Config.Bind("Sound", "HeadpatSound3", "PlayerStepGrass", "Sound on a headpat: PlayerStepGrass (soft grass rustle), Pat (built-in), a game SoundType name, or empty. Files in sounds/pat override it.");
             _boobSound = Config.Bind("Sound", "BreastSound", "Cauldron", "Sound on a breast poke: Cauldron (the cauldron 'bloop', captured the first time you see a cauldron in a level and saved to sounds/boob), Boop, a game SoundType name, or empty = use TouchSound3.");
@@ -167,6 +170,16 @@ namespace LFPoke
             _dropAfter = Config.Bind("Drop", "MadPokesBeforeDrop", 3, "Pokes while she is mad before she puts you down.");
             _dropMode = Config.Bind("Drop", "Mode", "Punish", "What happens when she has had enough: Punish = she puts you down (lobby), stomps angrily and the danger effect flashes; from the second time on she also shrinks you for a while. Classic = put down, and the game closes the second time.");
             _shrinkSeconds = Config.Bind("Drop", "ShrinkSeconds", 60f, "Punish mode: how long you stay shrunk.");
+            _gentleSpeed = Config.Bind("Headpat", "GentleStrokeSpeed", 0.2f, "Strokes slower than this (screen widths per second) are gentle: she gets shy and blushes.");
+            _heartsOn = Config.Bind("Headpat", "Hearts", true, "Little hearts (the game's affection heart) pop up at your hand while you stroke her and she enjoys it.");
+            _chargePoke = Config.Bind("Chest", "PowerPoke", true, "Hold the mouse on her chest or butt and release: the longer you hold (up to 5 s), the stronger the poke (up to 2x the jiggle – up to 10x with the Brawny class, by its level – and 2x the annoyance; on the butt a slap). A quick click is a normal poke.");
+            _eyeFlinch = Config.Bind("Face", "EyeFlinch", true, "An eye poke makes her jerk her head away from the poked side.");
+            _strokePat = Config.Bind("Headpat", "Stroke", true, "Headpat by holding the mouse on her head and moving it left/right (each stroke is a pat, her head follows a little). Off = one click is one pat.");
+            _twinsLost = Config.Bind("Talk", "TwinsLoseYou", true, "Lobby: stand still for a while where the Twins can't see you, and they wonder where you went.");
+            _afkSeconds = Config.Bind("Talk", "TwinsLoseYouAfterSeconds", 45f, "How long you must stand still (out of their sight) for that.");
+            _jealousy = Config.Bind("Talk", "RedJealousy", true, "Pat Blue a few times and Red gets jealous; pat Red afterwards and she notices.");
+            _squeakSound = Config.Bind("Sound", "GlassesCleanSound", "Squeak", "Sound when you polish her glasses (hold + stroke): Squeak (built-in), a game SoundType name, or empty. Files in sounds/squeak override it.");
+            _crackSound = Config.Bind("Sound", "GlassesCrackSound", "BuildingGlass", "Sound when a Brawny power poke cracks her glasses: a game SoundType name or empty.");
             _slapSound = Config.Bind("Sound", "SlapSound", "Slap", "Sound when she sends you flying: Slap (a built-in cartoon slap), a game SoundType name, or empty. Files in sounds/slap override it.");
             _launchUp = Config.Bind("Drop", "LaunchUp", 1.5f, "Punish mode: punished again while still tiny = she sends you flying (the game's knock-back), this much upward (1 = the game's normal). 0 = off.");
             _shrinkAmount = Config.Bind("Drop", "ShrinkAmount", 0.75f, "Punish mode: how much she shrinks you (0.75 = to a quarter of your size). Uses the game's temporary shrink effect, so it stacks with shrink perks/enchants.");
@@ -230,6 +243,492 @@ namespace LFPoke
             return lvl;
         }
 
+        // ---------------------------------------------------------------- headpat by stroking (hold + move left/right)
+
+        private Giantess _strokeG, _tiltG;
+        private float _strokePos, _strokeTurnPos, _strokeDir, _lastStrokePat, _tilt;
+        private Vector3 _strokeMouse;
+
+        private bool _strokeFace, _strokeMoved;
+        private BodyPart _tapKind = BodyPart.Face;
+        private Vector3 _tapPoint;
+        private float _strokeTurnTime, _faceSideNow, _chinNow;
+
+        /// <summary>How low your hand is on her face: 0 at the eyes or above, 1 at the chin and below.</summary>
+        private static float HandLowOnFace(Giantess g, Camera cam, Transform head)
+        {
+            Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+            var le = g.animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            var re = g.animator.GetBoneTransform(HumanBodyBones.RightEye);
+            if (le == null || re == null) return 0f;
+            Vector3 a = cam.WorldToScreenPoint(le.position), b = cam.WorldToScreenPoint(re.position);
+            float eyeY = (a.y + b.y) * 0.5f;
+            float eyeDist = Mathf.Max(2f, Vector2.Distance(a, b));
+            // Chin ~1.6, upper neck ~2.4 eye-distances below the eyes: full lift under the chin, toward the neck.
+            return Mathf.Clamp01(((eyeY - mouse.y) / eyeDist - 1.0f) / 1.4f);
+        }
+        private int _gentleRun;
+
+        /// <summary>Your hand's position across her face, as you see it: -1 left edge, 0 centre, +1 right edge.</summary>
+        private static float HandSideOnFace(Giantess g, Camera cam, Transform head)
+        {
+            Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+            Vector3 c = cam.WorldToScreenPoint(head.position);
+            var le = g.animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            var re = g.animator.GetBoneTransform(HumanBodyBones.RightEye);
+            float half;
+            if (le != null && re != null) half = Mathf.Abs(cam.WorldToScreenPoint(le.position).x - cam.WorldToScreenPoint(re.position).x) * 0.7f;
+            else half = Mathf.Abs(cam.WorldToScreenPoint(head.position + cam.transform.right * g.scale * 3f).x - c.x);
+            if (half < 2f) return 0f;
+            return Mathf.Clamp((mouse.x - c.x) / half, -1f, 1f);
+        }
+
+        /// <summary>A surprisingly sensual caress: wide eyes (while she isn't annoyed).</summary>
+        private void Surprised(Giantess g)
+        {
+            if (g == null || !_moods.TryGetValue(g, out var m) || LevelOf(m.annoyance) >= 3) return;
+            try
+            {
+                g.expressionManager.eyeOverride.SetEvent("shock eyes");
+                g.expressionManager.mouthOverride.SetEvent("shy mouth");
+                m.showing = true;
+                m.clearAt = Time.time + _reactionSeconds.Value;
+            }
+            catch { }
+        }
+
+        /// <summary>A slow, gentle stroke: she blushes (while she isn't annoyed).</summary>
+        private void Blush(Giantess g)
+        {
+            if (g == null || !_moods.TryGetValue(g, out var m) || LevelOf(m.annoyance) >= 3) return;
+            try
+            {
+                g.expressionManager.eyeOverride.SetEvent("embarrased eyes");
+                g.expressionManager.mouthOverride.SetEvent("shy mouth");
+                m.showing = true;
+                m.clearAt = Time.time + _reactionSeconds.Value * 1.5f;
+                if (_debug.Value) Log.LogInfo($"[Stroke] {g.dialogue?.character}: gentle stroke -> shy");
+            }
+            catch { }
+        }
+        private float _strokeStart;
+
+        private bool _strokeFoot, _footLeft, _footGrounded;
+        private float _curl, _squirm;
+        private Giantess _footG;   // whose foot is curled (kept until it has relaxed)
+        private bool _footEnjoy, _footNoAnim;
+        private float _footDir = 1f;   // +1 tickled (toes curl, foot pulls away), -1 enjoying (toes stretch, foot leans in)
+
+        /// <summary>A gentle sole caress: she calms down and smiles; a few in a row make her shy.</summary>
+        private void FootEnjoy(Giantess g)
+        {
+            if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
+            var pp = Personality.For(g.dialogue != null ? g.dialogue.character : CharacterType.None);
+            m.annoyance = Mathf.Max(0f, m.annoyance - pp.patCalm * (_patCalm.Value / 3f) * 0.5f);
+            if (LevelOf(m.annoyance) >= 3) return;
+            try
+            {
+                g.expressionManager.eyeOverride.SetEvent(_gentleRun >= 2 ? "embarrased eyes" : "happy eyes");
+                g.expressionManager.mouthOverride.SetEvent(_gentleRun >= 2 ? "shy mouth" : "happy mouth");
+                m.showing = true;
+                m.clearAt = Time.time + _reactionSeconds.Value * 1.5f;
+            }
+            catch { }
+            PlayTouch(FootKey, _footSound.Value);
+        }
+
+        // ---- little hearts at your hand while you stroke (the game's affection heart icon)
+        private ParticleSystem _hearts;
+        private bool _heartsTried;
+
+        private ParticleSystem Hearts()
+        {
+            if (_hearts != null) return _hearts;
+            if (_heartsTried) return null;
+            _heartsTried = true;
+            try
+            {
+                Texture tex = Resources.FindObjectsOfTypeAll<Texture2D>().FirstOrDefault(t => t != null && t.name == "Affection_Heart")
+                              ?? (Texture)Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(sp => sp != null && sp.name == "Affection_Heart")?.texture;
+                if (tex == null) { Log.LogInfo("[Hearts] no Affection_Heart texture loaded"); _heartsTried = false; return null; }
+                // A shader that is surely in the build: the one of one of the game's own particle systems.
+                // A shader that draws the icon with its transparency (UI/Default is always in the build).
+                Shader sh = Shader.Find("UI/Default") ?? Shader.Find("Sprites/Default")
+                            ?? Resources.FindObjectsOfTypeAll<Shader>().FirstOrDefault(x => x != null && (x.name == "UI/Default" || x.name == "Sprites/Default"));
+                if (sh == null) { Log.LogInfo("[Hearts] no particle shader"); return null; }
+                var go = new GameObject("LFPokeHearts");
+                DontDestroyOnLoad(go);
+                var ps = go.AddComponent<ParticleSystem>();
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = ps.main;
+                main.loop = false; main.playOnAwake = false;
+                main.startLifetime = 3f;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = 64;
+                main.gravityModifier = 0f;
+                var em = ps.emission; em.enabled = false;
+                var shape = ps.shape; shape.enabled = false;
+                var col = ps.colorOverLifetime; col.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                             new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.1f), new GradientAlphaKey(1f, 0.45f), new GradientAlphaKey(0f, 1f) });
+                col.color = grad;
+                var size = ps.sizeOverLifetime; size.enabled = true;
+                // Start small and swell to four times the size as they float up.
+                size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.25f), new Keyframe(1f, 1f)));
+                var r = go.GetComponent<ParticleSystemRenderer>();
+                var mat = new Material(sh) { mainTexture = tex };
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+                r.material = mat;
+                r.renderMode = ParticleSystemRenderMode.Billboard;
+                _hearts = ps;
+                Log.LogInfo($"[Hearts] ready (texture {tex.name}, shader {sh.name})");
+            }
+            catch (Exception e) { Log.LogWarning("[Hearts] " + e.Message); }
+            return _hearts;
+        }
+
+        /// <summary>One or two hearts pop up where your hand is (in front of her, at her distance) and float up.</summary>
+        private void HeartsAtHand(Giantess g, HumanBodyBones near = HumanBodyBones.Head)
+        {
+            if (!_heartsOn.Value || g == null) return;
+            var ps = Hearts(); var cam = Camera.main;
+            if (ps == null || cam == null) return;
+            try
+            {
+                var head = (g.animator != null ? g.animator.GetBoneTransform(near) : null) ?? g.transform;
+                Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+                // On her surface under your hand (or at her distance if you miss), then a little toward you.
+                Ray ray = cam.ScreenPointToRay(mouse);
+                float dist = MeshPick.Pick(g, ray, out var hp) ? hp.distance : Vector3.Distance(cam.transform.position, head.position) * 0.7f;
+                dist *= 0.85f;
+                Vector3 at = ray.GetPoint(dist);
+                float sz = dist * 0.1f;   // final size; they start at a quarter of it
+                int n = 3;
+                for (int i = 0; i < n; i++)
+                {
+                    var ep = new ParticleSystem.EmitParams
+                    {
+                        position = at + (cam.transform.right * UnityEngine.Random.Range(-1f, 1f) + cam.transform.up * UnityEngine.Random.Range(-0.5f, 0.5f)) * sz * 0.4f,
+                        velocity = (cam.transform.up * UnityEngine.Random.Range(0.8f, 1.3f) + cam.transform.right * UnityEngine.Random.Range(-0.4f, 0.4f)) * sz * 1.1f,
+                        startSize = sz * UnityEngine.Random.Range(0.8f, 1.2f),
+                        startLifetime = UnityEngine.Random.Range(2.2f, 3f),   // at most 3 s
+                        startColor = new Color(1f, 0.45f, 0.72f, 1f),   // pink
+                    };
+                    ps.Emit(ep, 1);
+                }
+            }
+            catch { }
+        }
+
+        private Giantess _graceG;
+        private float _graceUntil;
+        private bool _graceFace, _graceFoot;
+        private bool InGrace(Giantess g) => g != null && _graceG == g && Time.time < _graceUntil;
+
+        private void StartStroke(Giantess g, bool face = false, Vector3 hitPoint = default, Camera cam = null, bool foot = false, bool footLeft = false, bool footFree = true)
+        {
+            if (foot) { if (_footG != g || _footLeft != footLeft) { _curl = 0f; _footDir = 1f; } _footG = g; _footLeft = footLeft; _footGrounded = footFree; _footEnjoy = false; }
+            _strokeFoot = foot;
+            _strokeFace = face; _strokeMoved = false; _strokeStart = Time.time; _gentleRun = 0;
+            if (face && cam != null)
+            {
+                var hd = g.animator != null ? g.animator.GetBoneTransform(HumanBodyBones.Head) : null;
+                if (hd != null) _faceSideNow = HandSideOnFace(g, cam, hd);
+            }
+            if (_tiltG != g || _lean <= 0.01f) _sideSign = UnityEngine.Random.value < 0.5f ? -1f : 1f;   // a side per cuddle
+            CheerUp(g);
+            _strokeHug = false;
+            bool resume = InGrace(g) && _graceFace == face && _graceFoot == foot;
+            _graceG = null;
+            _strokeG = g; _tiltG = g; _strokeFaceMotion = face; _strokeTurnTime = Time.time;
+            if (!resume) _leanBoost = 0f; else _strokeMoved = true;   // resumed: she is still leaning in / dozing
+            _strokePos = 0f; _strokeTurnPos = 0f; _strokeDir = 0f;
+            _strokeMouse = Input.mousePosition;
+        }
+
+        /// <summary>While you hold the mouse on her head: every left/right stroke is a headpat, and her head follows a little.</summary>
+        private void UpdateStroke()
+        {
+            if (_strokeG == null) return;
+            if (!Input.GetMouseButton(0))
+            {
+                // Face: a short tap without stroking is still a poke.
+                float held = Time.time - _strokeStart;
+                if (_strokeFace && !_strokeMoved && held < 0.35f)
+                {
+                    if (_tapKind == BodyPart.Eye) { Poke(_strokeG, false, pokeEye: true); StartFlinch(_strokeG, _tapPoint, Camera.main); }
+                    else if (_tapKind == BodyPart.Mouth) Poke(_strokeG, false, pokeMouth: true);
+                    else if (_tapKind == BodyPart.Glasses) PlayGameSound(_glassSound.Value);
+                    else Poke(_strokeG, false);
+                }
+                else if (_strokeFace && !_strokeMoved && _chargePoke.Value && (_tapKind == BodyPart.Eye || _tapKind == BodyPart.Glasses))
+                {
+                    // Held still, then released: a powered poke (charge over 5 s).
+                    float charge = Mathf.Clamp01(held / 5f);
+                    float power = 1f + charge;
+                    if (_tapKind == BodyPart.Eye)
+                    {
+                        Poke(_strokeG, false, pokeEye: true, power: power);
+                        StartFlinch(_strokeG, _tapPoint, Camera.main, 1f + 1.5f * charge);
+                    }
+                    else if (BrawnyLevel() > 0f && charge >= 1f - 0.7f * BrawnyLevel())
+                    {
+                        // Brawny: the glasses crack – the stronger you are, the less wind-up it needs and the more it hurts.
+                        float b = BrawnyLevel();
+                        PlayGameSound(_crackSound.Value, 1f + b);
+                        Poke(_strokeG, false, pokeEye: true, power: 1f + b);
+                        StartFlinch(_strokeG, _tapPoint, Camera.main, 1.5f + b);
+                        Log.LogInfo($"[Hit] {_strokeG.dialogue?.character}'s glasses crack");
+                    }
+                    else PlayGameSound(_glassSound.Value, 1f + charge);
+                }
+                if (_strokeFoot && !_strokeMoved && Time.time - _strokeStart < 0.35f) Tickle(_strokeG, foot: true);
+                if (!_strokeFace && !_strokeFoot && _leanBoost >= 0.5f && Time.time >= _nextWhyStop) StartCoroutine(WhyDidYouStop(_strokeG));
+                if (_dozeG != null && _dozeG == _strokeG) StartCoroutine(EndDozeFace(_strokeG));
+                // A caress doesn't end the moment you let go: pick it up again within 2 s and it simply goes on.
+                if (_strokeMoved) { _graceG = _strokeG; _graceUntil = Time.time + 2f; _graceFace = _strokeFace; _graceFoot = _strokeFoot; }
+                _strokeG = null; return;
+            }
+            float dx;
+            if (Cursor.lockState == CursorLockMode.Locked) dx = Input.GetAxis("Mouse X") * 0.02f;
+            else { dx = (Input.mousePosition.x - _strokeMouse.x) / Mathf.Max(1f, Screen.width); _strokeMouse = Input.mousePosition; }
+            _strokePos = Mathf.Clamp(_strokePos + dx, -0.2f, 0.2f);
+            if (Mathf.Abs(_strokePos) > 0.01f) _strokeMoved = true;
+            if (Mathf.Abs(dx) > 0.00003f && _moods.TryGetValue(_strokeG, out var held0) && held0.showing)
+                held0.clearAt = Mathf.Max(held0.clearAt, Time.time + 1.5f);   // still stroking, however slowly: keep her face
+            if (Mathf.Abs(dx) > 0.00003f)
+            {
+                float dir = Mathf.Sign(dx);
+                if (_strokeDir == 0f) _strokeDir = dir;
+                else if (dir != _strokeDir)
+                {
+                    // Turned around: a full stroke if the hand travelled far enough.
+                    float travel = Mathf.Abs(_strokePos - _strokeTurnPos);
+                    if (travel > 0.03f && Time.time - _lastStrokePat > 0.3f)
+                    {
+                        // Speed of this stroke (screen widths per second): slow and gentle makes her shy.
+                        float took = Mathf.Max(0.05f, Time.time - _strokeTurnTime);
+                        bool gentle = travel / took < _gentleSpeed.Value;
+                        _lastStrokePat = Time.time;
+                        if (_tapKind == BodyPart.Glasses && _strokeFace)
+                        {
+                            PlayTouch(SqueakKey, _squeakSound.Value);   // polishing her glasses
+                        }
+                        else if (_strokeFoot)
+                        {
+                            // Slow and gentle: she enjoys it (toes stretch, the foot leans into your hand). Fast: it tickles.
+                            _gentleRun = gentle ? _gentleRun + 1 : 0;
+                            _footEnjoy = gentle;
+                            if (gentle) { FootEnjoy(_strokeG); HeartsAtHand(_strokeG, _footLeft ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot); } else Tickle(_strokeG, foot: true);
+                            _squirm = 1f;
+                        }
+                        else
+                        {
+                            HeadPat(_strokeG);
+                            HeartsAtHand(_strokeG);
+                            _gentleRun = gentle ? _gentleRun + 1 : 0;
+                            // Face: an ordinary caress she enjoys (eyes closed, like a headpat). A very slow, sensual one
+                            // surprises her first; keep going like that and she slowly blushes.
+                            if (_strokeFace && gentle) { if (_gentleRun >= 3) Blush(_strokeG); else Surprised(_strokeG); }
+                            _leanBoost = gentle ? Mathf.Min(1f, _leanBoost + 0.5f) : Mathf.Max(0f, _leanBoost - 0.5f);
+                            // Akipo's happy mouth is wide open: while she dozes, a closed smile instead (the Twins' is fine).
+                            if (!_strokeFace && _strokeG.dialogue != null && _strokeG.dialogue.character == CharacterType.Akipo) DozeFace(_strokeG, _leanBoost >= 0.5f);
+                        }
+                    }
+                    _strokeDir = dir; _strokeTurnPos = _strokePos; _strokeTurnTime = Time.time;
+                }
+            }
+        }
+
+        private float _lean, _sideSign = 1f, _leanBoost, _leanBoostNow;
+        private float _wFace, _wHug, _wHead;   // blend weights of the cuddle kinds
+        private bool _strokeHug;
+        private bool _strokeFaceMotion;   // the current/last cuddle was on her face
+
+        // Eye poke: she jerks her head away from the poked eye's side, then slowly comes back.
+        private Giantess _flinchG;
+        private float _flinch, _flinchSide;   // _flinch: 1 right after the poke, back to 0
+        private bool _flinchRising;
+
+        private float _flinchScale = 1f;
+
+        private void StartFlinch(Giantess g, Vector3 hitPoint, Camera cam, float scale = 1f)
+        {
+            _flinchScale = Mathf.Clamp(scale, 1f, 2.5f);
+            if (!_eyeFlinch.Value || g == null || cam == null) return;
+            var head = g.animator != null ? g.animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (head == null) return;
+            // Which side was hit, as you see it: right of her head centre = the eye on your right.
+            _flinchSide = Vector3.Dot(hitPoint - head.position, cam.transform.right) >= 0f ? 1f : -1f;
+            _flinchG = g;
+            _flinchRising = true;
+        }
+
+        /// <summary>Sole caress: her toes curl while you stroke; when she sits (not standing on it) the foot squirms too.</summary>
+        private readonly Dictionary<Transform, List<Transform>> _toeFans = new Dictionary<Transform, List<Transform>>();
+
+        /// <summary>The single toes of a foot (bones below it named like "toe…"), ordered; empty if the model has only one toe bone.</summary>
+        private List<Transform> ToeFan(Transform foot, Transform toesBone)
+        {
+            if (_toeFans.TryGetValue(foot, out var list)) return list;
+            list = new List<Transform>();
+            foreach (var t in foot.GetComponentsInChildren<Transform>(true))
+                if (t != foot && t != toesBone && t.name.ToLowerInvariant().Contains("toe") && t.parent != null && !t.parent.name.ToLowerInvariant().Contains("toe_") ) list.Add(t);
+            // Keep only the first bone of each toe chain (siblings under the same parent).
+            var byParent = list.GroupBy(t => t.parent).OrderByDescending(gp => gp.Count()).FirstOrDefault();
+            list = byParent != null && byParent.Count() >= 3 ? byParent.OrderBy(t => t.name).ToList() : new List<Transform>();
+            _toeFans[foot] = list;
+            Log.LogInfo($"[Foot] {foot.name}: {list.Count} toe bone(s) to spread{(list.Count > 0 ? " (" + string.Join(", ", list.Select(t => t.name)) + ")" : "")}");
+            try
+            {
+                var g = foot.GetComponentInParent<Giantess>();
+                if (g != null)
+                    foreach (var smr in g.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        var m = smr.sharedMesh; if (m == null) continue;
+                        var names = Enumerable.Range(0, m.blendShapeCount).Select(i => m.GetBlendShapeName(i))
+                            .Where(nm => { var l = nm.ToLowerInvariant(); return l.Contains("toe") || l.Contains("foot") || l.Contains("feet") || l.Contains("sole"); }).ToList();
+                        if (names.Count > 0) Log.LogInfo($"[Foot] blend shapes on '{smr.name}': {string.Join(", ", names)}");
+                    }
+            }
+            catch { }
+            return list;
+        }
+
+        private void ApplyFootStroke()
+        {
+            bool on = _strokeG != null && _strokeFoot && _strokeMoved;
+            _curl = Mathf.MoveTowards(_curl, on ? 1f : 0f, Time.deltaTime * (on ? 2.5f : 0.7f));
+            _squirm = Mathf.MoveTowards(_squirm, 0f, Time.deltaTime * 2f);
+            var g = _footG;
+            if (g == null || g.animator == null || _footNoAnim) return;
+            if (_curl <= 0f && _squirm <= 0f) { if (!on) _footG = null; return; }
+            try
+            {
+                var anim = g.animator;
+                var toes = anim.GetBoneTransform(_footLeft ? HumanBodyBones.LeftToes : HumanBodyBones.RightToes);
+                var foot = anim.GetBoneTransform(_footLeft ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot);
+                _footDir = Mathf.MoveTowards(_footDir, _footEnjoy ? -1f : 1f, Time.deltaTime * 3f);
+                float c = Mathf.SmoothStep(0f, 1f, _curl) * _footDir;
+                if (toes != null && foot != null)
+                {
+                    // Curl: bend the toes down toward the sole (around the foot's side axis).
+                    Vector3 side = Vector3.Cross(toes.position - foot.position, foot.up).normalized;
+                    if (side.sqrMagnitude > 1e-6f) toes.rotation = Quaternion.AngleAxis(-(c > 0f ? 30f : 20f) * c, side) * toes.rotation;
+                    // Enjoying: spread the toes like a fan (if the model has a bone per toe).
+                    if (c < 0f)
+                    {
+                        var fan = ToeFan(foot, toes);
+                        Vector3 sole = Vector3.Cross(toes.position - foot.position, side).normalized;
+                        int n = fan.Count;
+                        for (int i = 0; i < n; i++)
+                            if (fan[i] != null)
+                            {
+                                // Spread like a fan, and each toe wiggles a little on its own.
+                                float wiggle = Mathf.Sin(Time.time * (3.1f + i * 0.7f) + i * 1.9f) * 7f * -c;
+                                fan[i].rotation = Quaternion.AngleAxis(wiggle, side) * Quaternion.AngleAxis((i - (n - 1) / 2f) * 6f * -c, sole) * fan[i].rotation;
+                            }
+                    }
+                }
+                if (!_footGrounded && foot != null)
+                {
+                    // Sitting: the whole foot flexes away from your hand and twitches with each stroke.
+                    var cam = Camera.main;
+                    Vector3 axis = cam != null ? cam.transform.right : foot.right;
+                    float tw = Mathf.Sin(_squirm * Mathf.PI) * (_footEnjoy ? 2f : 6f) * Mathf.Sign(_footDir);
+                    foot.rotation = Quaternion.AngleAxis(-(8f * c + tw), axis) * foot.rotation;
+                }
+            }
+            catch { }
+        }
+
+        private void ApplyFlinch()
+        {
+            if (_flinchG == null) return;
+            if (_flinchRising) { _flinch = Mathf.MoveTowards(_flinch, 1f, Time.deltaTime * 12f); if (_flinch >= 1f) _flinchRising = false; }
+            else _flinch = Mathf.MoveTowards(_flinch, 0f, Time.deltaTime * 0.9f);
+            if (_flinch <= 0f && !_flinchRising) { _flinchG = null; return; }
+            try
+            {
+                var anim = _flinchG.animator; var cam = Camera.main;
+                var head = anim != null ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+                var neck = anim != null ? anim.GetBoneTransform(HumanBodyBones.Neck) : null;
+                if (head == null || cam == null) return;
+                float k = Mathf.SmoothStep(0f, 1f, _flinch);
+                Vector3 up = neck != null ? (head.position - neck.position).normalized : Vector3.up;
+                Vector3 toCam = (cam.transform.position - head.position).normalized;
+                Vector3 backAxis = Vector3.Cross(toCam, up);   // tips the top of her head away from you
+                // Turn the face away from the poked side (toward your other side), pull back and tilt a little.
+                float sc = _flinchScale;
+                Quaternion turn = Quaternion.AngleAxis(-_flinchSide * 22f * sc * k, up);
+                Quaternion back = backAxis.sqrMagnitude > 1e-6f ? Quaternion.AngleAxis(7f * sc * sc * k, backAxis.normalized) : Quaternion.identity;   // a hard poke throws her head back
+                Quaternion tilt = Quaternion.AngleAxis(_flinchSide * 6f * sc * k, cam.transform.forward);
+                head.rotation = tilt * back * turn * head.rotation;
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// After the animation: while you stroke, she slowly leans her head up into your hand (offering it),
+        /// with a gentle sway following your strokes; she eases back after you let go.
+        /// </summary>
+        private void LateUpdate()
+        {
+            ApplyFlinch();
+            ApplyFootStroke();
+            bool stroking = (_strokeG != null && !_strokeFoot && !(_strokeFace && _tapKind == BodyPart.Glasses) && (!_strokeFace || _strokeMoved))
+                            || (InGrace(_tiltG) && !_graceFoot);   // face: only once you actually caress
+            _lean = Mathf.MoveTowards(_lean, stroking ? 1f : 0f, Time.deltaTime * (stroking ? 0.6f : 0.4f));
+            float target = stroking ? -_strokePos * 20f : 0f;   // sway: at most ~4 degrees
+            _tilt = Mathf.Lerp(_tilt, target, Time.deltaTime * 2.5f);
+            if (_tiltG == null || (_lean <= 0f && Mathf.Abs(_tilt) < 0.05f)) { if (!stroking) _tiltG = null; return; }
+            try
+            {
+                var head = _tiltG.animator != null ? _tiltG.animator.GetBoneTransform(HumanBodyBones.Head) : null;
+                var cam = Camera.main;
+                if (head == null || cam == null) return;
+                // Blend between the three kinds of cuddle (face/chin, head, hug) so a switch glides instead of jumping.
+                float tf = _strokeFaceMotion ? 1f : 0f, th = !_strokeFaceMotion && _strokeHug ? 1f : 0f, tp = !_strokeFaceMotion && !_strokeHug ? 1f : 0f;
+                float rate = Time.deltaTime * 0.6f;   // ~1.7 s to switch from one cuddle to the other
+                _wFace = Mathf.MoveTowards(_wFace, tf, rate); _wHug = Mathf.MoveTowards(_wHug, th, rate); _wHead = Mathf.MoveTowards(_wHead, tp, rate);
+                float k = Mathf.SmoothStep(0f, 1f, _lean);
+                Vector3 up = (head.position - (_tiltG.animator.GetBoneTransform(HumanBodyBones.Neck)?.position ?? head.position - Vector3.up)).normalized;
+                Vector3 toCam = (cam.transform.position - head.position).normalized;
+                Quaternion rot = Quaternion.identity;
+                if (_wFace > 0f)
+                {
+                    // Face caress: chin up (more under the chin) and the face turned to offer the stroked cheek.
+                    Vector3 backAxis = Vector3.Cross(toCam, up);
+                    if (stroking && _strokeFaceMotion) _chinNow = Mathf.Lerp(_chinNow, HandLowOnFace(_tiltG, cam, head), Time.deltaTime * 3f);
+                    if (stroking && _strokeFaceMotion) _faceSideNow = Mathf.Lerp(_faceSideNow, HandSideOnFace(_tiltG, cam, head), Time.deltaTime * 7f);
+                    float w = Mathf.SmoothStep(0f, 1f, _wFace) * k;
+                    Quaternion chin = backAxis.sqrMagnitude > 1e-6f ? Quaternion.AngleAxis((12f + 48f * _chinNow) * w, backAxis.normalized) : Quaternion.identity;
+                    Quaternion turn = Quaternion.AngleAxis(-_faceSideNow * 20f * w, up);
+                    rot = Quaternion.AngleAxis(_tilt * 0.5f * _wFace, cam.transform.forward) * chin * turn * rot;
+                }
+                _leanBoostNow = Mathf.Lerp(_leanBoostNow, _leanBoost, Time.deltaTime * 1.5f);
+                if (_wHug > 0f)
+                {
+                    // Hug: no leaning, she tilts her head onto her right shoulder.
+                    float tiltR = Mathf.SmoothStep(0f, 1f, _wHug) * k * (26f + 10f * _leanBoostNow);
+                    rot = Quaternion.AngleAxis(-tiltR, _tiltG.transform.forward) * rot;
+                }
+                if (_wHead > 0f)
+                {
+                    // Headpat: she leans the top of her head toward your hand, with a slight sideways tilt.
+                    float w = Mathf.SmoothStep(0f, 1f, _wHead) * k;
+                    Vector3 axis = Vector3.Cross(up, toCam);
+                    Quaternion q = axis.sqrMagnitude > 1e-6f ? Quaternion.AngleAxis((14f + 7f * _leanBoostNow) * w, axis.normalized) : Quaternion.identity;
+                    float side = w * (7f + 7f * _leanBoostNow) * _sideSign;
+                    rot = Quaternion.AngleAxis(_tilt * _wHead + side, cam.transform.forward) * q * rot;
+                }
+                head.rotation = rot * head.rotation;
+            }
+            catch { }
+        }
+
         private void Update()
         {
             int frame = Time.frameCount;
@@ -250,9 +749,12 @@ namespace LFPoke
             if (_debug.Value && Input.GetKeyDown(KeyCode.F10)) LogDestructibles();
             MarkFreeRoam();
             if (ClimbActive) HandleFootKey();
+            WatchTwinsLostYou();
             if (_punishBy != CharacterType.None && !_punishing && Time.realtimeSinceStartup > _punishAfter) TryStartPunish();
             if (BaseScale.Count > 0) WatchRelease();
             if (LobbyClimbing && _pickupKey.Value != KeyCode.None && Input.GetKeyDown(_pickupKey.Value)) PickupNearest();
+            UpdateStroke();
+            UpdateChargePoke();
             if (!_enabled.Value || _dropping || !Input.GetMouseButtonDown(0)) return;
             if (Active.Count == 0) { if (_debug.Value) LogDiagnostics(); return; }
 
@@ -316,10 +818,35 @@ namespace LFPoke
                 return;
             }
             ExtendShrink();
+            // Under her chin / upper neck: the same caress as on her face (she lifts her chin).
+            string topB = (bestHit.bone ?? "").Split(' ')[0].ToLowerInvariant();
+            if (_strokePat.Value && topB.Contains("neck") && bestHit.part != BodyPart.BreastLeft && bestHit.part != BodyPart.BreastRight
+                && (pose == Pose.Hold || pose == Pose.Hug || pose == Pose.Free))
+            {
+                StartStroke(best, face: true, hitPoint: bestHit.point, cam: cam); _tapKind = BodyPart.Face;
+                return;
+            }
             switch (bestHit.part)
             {
-                case BodyPart.Head: HeadPat(best); break;
-                case BodyPart.Foot: Tickle(best, foot: true); if (freeRoam) CountFootPoke(best); break;
+                case BodyPart.Head:
+                    if (_strokePat.Value)
+                    {
+                        StartStroke(best);
+                        _strokeHug = pose == Pose.Hug;
+                    }
+                    else HeadPat(best);
+                    break;
+                case BodyPart.Foot:
+                    if (_strokePat.Value)
+                    {
+                        // Tap = tickle; hold + stroke = caressing her sole (toes curl, the foot squirms when she sits).
+                        string fb = (bestHit.bone ?? "").ToLowerInvariant();
+                        StartStroke(best, foot: true, footLeft: fb.Contains(".l") || fb.Contains("left") || fb.Contains("_l"), footFree: pose == Pose.Free || pose == Pose.Hold);
+                        _footNoAnim = pose == Pose.Massage;   // the foot massage animates her feet itself
+                    }
+                    else Tickle(best, foot: true);
+                    if (freeRoam) CountFootPoke(best);
+                    break;
                 case BodyPart.Tummy: Tickle(best, foot: false); break;
                 case BodyPart.Leg:
                     {
@@ -336,16 +863,41 @@ namespace LFPoke
                     break;
                 case BodyPart.ButtLeft:
                 case BodyPart.ButtRight:
+                    if (_chargePoke.Value)
+                    {
+                        // Hold to wind up, release: a pinch, or a proper slap when wound up.
+                        _chargeG = best; _chargeLeft = bestHit.part == BodyPart.ButtLeft; _chargeStart = Time.time; _chargeButt = true; _chargeDrag = Vector2.zero; _chargeMouse = Input.mousePosition;
+                        break;
+                    }
                     Poke(best, true, butt: true);
-                    JiggleButt(best, cam, bestHit.part == BodyPart.ButtLeft);
+                    JiggleButt(best, cam, bestHit.part == BodyPart.ButtLeft, 1f, PokeDir(cam, bestHit.point, bestHit.normal));
                     break;
-                case BodyPart.Face: Poke(best, false); break;
-                case BodyPart.Eye: Poke(best, false, pokeEye: true); break;
-                case BodyPart.Glasses: PlayGameSound(_glassSound.Value); if (_debug.Value) Log.LogInfo("[Hit] glasses protect her eyes"); break;
-                case BodyPart.Mouth: Poke(best, false, pokeMouth: true); break;
+                case BodyPart.Face:
+                    if (_strokePat.Value) { StartStroke(best, face: true, hitPoint: bestHit.point, cam: cam); _tapKind = BodyPart.Face; }   // tap = poke, hold + stroke = caress
+                    else Poke(best, false);
+                    break;
+                case BodyPart.Eye:
+                    if (_strokePat.Value) { StartStroke(best, face: true, hitPoint: bestHit.point, cam: cam); _tapKind = BodyPart.Eye; _tapPoint = bestHit.point; }
+                    else { Poke(best, false, pokeEye: true); StartFlinch(best, bestHit.point, cam); }
+                    break;
+                case BodyPart.Glasses:
+                    if (_strokePat.Value) { StartStroke(best, face: true, hitPoint: bestHit.point, cam: cam); _tapKind = BodyPart.Glasses; _tapPoint = bestHit.point; _strokeFaceMotion = false; }
+                    else PlayGameSound(_glassSound.Value);
+                    if (_debug.Value) Log.LogInfo("[Hit] glasses protect her eyes");
+                    break;
+                case BodyPart.Mouth:
+                    if (_strokePat.Value) { StartStroke(best, face: true, hitPoint: bestHit.point, cam: cam); _tapKind = BodyPart.Mouth; }
+                    else Poke(best, false, pokeMouth: true);
+                    break;
                 default:
+                    if (_chargePoke.Value)
+                    {
+                        // Hold to power up, release to poke: up to twice as strong.
+                        _chargeG = best; _chargeLeft = bestHit.part == BodyPart.BreastLeft; _chargeStart = Time.time; _chargeButt = false; _chargeDrag = Vector2.zero; _chargeMouse = Input.mousePosition;
+                        break;
+                    }
                     Poke(best, true);
-                    JiggleBreast(best, cam, bestHit.part == BodyPart.BreastLeft);
+                    JiggleBreast(best, cam, bestHit.part == BodyPart.BreastLeft, 1f, PokeDir(cam, bestHit.point, bestHit.normal));
                     break;
             }
             // Free roam: tease her enough and she picks you up (the "E" pickup stays instant).
@@ -705,6 +1257,17 @@ namespace LFPoke
                         Log.LogInfo($"[Near] {(gg != null ? gg.dialogue?.character.ToString() : "-")} layer {LayerMask.LayerToName(c.gameObject.layer)} {c.GetType().Name} {path}");
                     }
                 }
+                // Heart effects anywhere in memory (particles, materials, textures), for reuse.
+                foreach (var ps in Resources.FindObjectsOfTypeAll<ParticleSystem>())
+                    if (ps != null && ps.name.ToLowerInvariant().Contains("heart"))
+                    {
+                        string path = ps.name; for (var x = ps.transform.parent; x != null && path.Length < 160; x = x.parent) path = x.name + "/" + path;
+                        Log.LogInfo($"[Hearts] particle '{path}' scene={(ps.gameObject.scene.IsValid() ? ps.gameObject.scene.name : "(asset)")}");
+                    }
+                foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                    if (m != null && m.name.ToLowerInvariant().Contains("heart")) Log.LogInfo($"[Hearts] material '{m.name}' shader {m.shader?.name}");
+                foreach (var t in Resources.FindObjectsOfTypeAll<Texture2D>())
+                    if (t != null && t.name.ToLowerInvariant().Contains("heart")) Log.LogInfo($"[Hearts] texture '{t.name}' {t.width}x{t.height}");
                 Log.LogInfo($"[Destruct] manager={(mgr != null)} tree={(tree != null)} destructibles={(all == null ? -1 : all.Length)}");
                 var scene = FindObjectsOfType<DestructibleParent>();
                 Log.LogInfo($"[Destruct] DestructibleParent objects in scene: {scene.Length} (active {scene.Count(d => d.active)}, undestructible {scene.Count(d => d.undestructible)}, colliderOnly {scene.Count(d => d.onlyApplyOnColliders)}, inTree {(all == null ? 0 : scene.Count(d => System.Array.IndexOf(all, d) >= 0))})");
@@ -1087,7 +1650,7 @@ namespace LFPoke
             }
         }
 
-        private void JiggleButt(Giantess g, Camera cam, bool herLeft)
+        private void JiggleButt(Giantess g, Camera cam, bool herLeft, float power = 1f, Vector3? push = null)
         {
             var outfit = g.variation?.currentOutfitVariation;
             if (outfit == null || _jiggleForce.Value <= 0f) return;
@@ -1096,8 +1659,8 @@ namespace LFPoke
             foreach (var c in cloths)
             {
                 if (c == null || !c.isActiveAndEnabled) continue;
-                Vector3 dir = (BreastPos(c) - cam.transform.position).normalized;
-                c.AddForce(dir, _jiggleForce.Value);
+                Vector3 dir = push ?? (BreastPos(c) - cam.transform.position).normalized;
+                c.AddForce(dir, _jiggleForce.Value * Mathf.Clamp(power, 1f, 10f) * PlayerSizeFactor());
             }
         }
 
@@ -1188,14 +1751,126 @@ namespace LFPoke
         }
 
         /// <summary>Push the breast that was actually hit (her left/right) away from the player.</summary>
-        private void JiggleBreast(Giantess g, Camera cam, bool herLeft)
+        /// <summary>
+        /// The strongest power poke: 2x normally; with the game's Brawny class chosen it grows with the class level,
+        /// up to 10x at its top level.
+        /// </summary>
+        /// <summary>The Brawny class's level as 0 (not chosen) .. 1 (top level); level 0 of the class counts as level 1.</summary>
+        private static float BrawnyLevel()
+        {
+            try
+            {
+                if (SceneLoader.InstanceData?.GetLoadedPlayerClass is LevelPlayerClassBrawny brawny)
+                    return Mathf.Max(1, Mathf.Clamp(brawny.GetLevel(), 0, LevelPlayerClass.MAX_CLASS_LEVEL)) / (float)LevelPlayerClass.MAX_CLASS_LEVEL;
+            }
+            catch { }
+            return 0f;
+        }
+
+        private float MaxPowerJiggle()
+        {
+            try
+            {
+                if (SceneLoader.InstanceData?.GetLoadedPlayerClass is LevelPlayerClassBrawny brawny)
+                {
+                    int lvl = Mathf.Clamp(brawny.GetLevel(), 0, LevelPlayerClass.MAX_CLASS_LEVEL);
+                    return 2f + 8f * Mathf.Max(1, lvl) / LevelPlayerClass.MAX_CLASS_LEVEL;
+                }
+            }
+            catch { }
+            return 2f;
+        }
+
+        /// <summary>Your size, moderately: tiny (a quarter) pushes about half as hard; normal size = 1.</summary>
+        private static float PlayerSizeFactor()
+        {
+            try
+            {
+                var pl = PlayerDriver.LocalPlayer;
+                if (pl == null) return 1f;
+                return Mathf.Clamp(Mathf.Sqrt(Mathf.Max(0.01f, pl.playerScale.GetModifiedValue)), 0.2f, 1f);
+            }
+            catch { return 1f; }
+        }
+
+        /// <summary>Push direction of a poke: into the surface where you hit, with a bit of your own direction.</summary>
+        private static Vector3 PokeDir(Camera cam, Vector3 point, Vector3 normal)
+        {
+            Vector3 from = cam != null ? (point - cam.transform.position).normalized : -normal;
+            Vector3 into = normal.sqrMagnitude > 0.5f ? -normal.normalized : from;
+            return (into * 0.65f + from * 0.35f).normalized;
+        }
+
+        private Vector2 _chargeDrag;      // recent mouse movement while winding up (screen units)
+        private Vector3 _chargeMouse;
+
+        private Giantess _chargeG;
+        private bool _chargeLeft, _chargeButt;
+        private Vector3 _chargePush;
+        private float _chargeStart;
+
+        /// <summary>Chest: released after holding = a poke with 1x..2x the jiggle (full power after ~1.5 s).</summary>
+        private void UpdateChargePoke()
+        {
+            if (_chargeG == null) return;
+            if (Input.GetMouseButton(0))
+            {
+                // The swing: recent mouse movement (decays, so only the last moment before release counts).
+                Vector2 d = Cursor.lockState == CursorLockMode.Locked
+                    ? new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 10f
+                    : (Vector2)(Input.mousePosition - _chargeMouse);
+                _chargeMouse = Input.mousePosition;
+                _chargeDrag = _chargeDrag * Mathf.Exp(-Time.deltaTime * 6f) + d;
+                return;
+            }
+            var g = _chargeG; _chargeG = null;
+            // Aim at release: what is under your hand now (any character's chest or butt) is what you hit.
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+                Ray ray = cam.ScreenPointToRay(mouse);
+                Giantess hitG = null; MeshPick.Hit hit = default; hit.distance = float.MaxValue;
+                foreach (var a in Active.Keys)
+                    if (a != null && MeshPick.Pick(a, ray, out var h) && h.distance < hit.distance) { hitG = a; hit = h; }
+                bool chestHit = hit.part == BodyPart.BreastLeft || hit.part == BodyPart.BreastRight;
+                bool buttHit = hit.part == BodyPart.ButtLeft || hit.part == BodyPart.ButtRight;
+                if (hitG == null || (!chestHit && !buttHit)) { if (_debug.Value) Log.LogInfo("[Poke] power poke missed"); return; }
+                g = hitG; _chargeButt = buttHit;
+                _chargeLeft = hit.part == BodyPart.BreastLeft || hit.part == BodyPart.ButtLeft;
+                _chargePush = PokeDir(cam, hit.point, hit.normal);
+                // A swing of the mouse before release: the slap follows it.
+                if (_chargeDrag.magnitude > 25f)
+                {
+                    Vector3 swing = (cam.transform.right * _chargeDrag.x + cam.transform.up * _chargeDrag.y).normalized;
+                    _chargePush = (swing * 0.7f + _chargePush * 0.3f).normalized;
+                }
+            }
+            float charge = Mathf.Clamp01((Time.time - _chargeStart) / 5f);   // full power after 5 s, a smooth ramp
+            float power = 1f + charge;            // annoyance: up to 2x
+            float jiggle = 1f + (MaxPowerJiggle() - 1f) * charge;   // jiggle: up to 2x, with the Brawny class up to 10x
+            if (_chargeButt)
+            {
+                Poke(g, true, butt: true, power: power);
+                JiggleButt(g, Camera.main, _chargeLeft, jiggle, _chargePush);
+                if (charge >= 0.15f) PlayTouch(SlapKey, _slapSound.Value);   // wound up: a slap
+            }
+            else
+            {
+                Poke(g, true, power: power);
+                JiggleBreast(g, Camera.main, _chargeLeft, jiggle, _chargePush);
+            }
+            if (_debug.Value) Log.LogInfo($"[Poke] power: jiggle {jiggle:F1}x (max {MaxPowerJiggle():F1}x), annoyance {power:F2}x");
+        }
+
+        private void JiggleBreast(Giantess g, Camera cam, bool herLeft, float power = 1f, Vector3? push = null)
         {
             var outfit = g.variation?.currentOutfitVariation;
             if (outfit == null || _jiggleForce.Value <= 0f) return;
             var cloth = herLeft ? outfit.Breast_L : outfit.Breast_R;
             if (cloth == null || !cloth.isActiveAndEnabled) return;
-            Vector3 dir = (BreastPos(cloth) - cam.transform.position).normalized;
-            cloth.AddForce(dir, _jiggleForce.Value);
+            Vector3 dir = push ?? (BreastPos(cloth) - cam.transform.position).normalized;
+            cloth.AddForce(dir, _jiggleForce.Value * Mathf.Clamp(power, 1f, 10f) * PlayerSizeFactor());
         }
 
         private void LogDiagnostics()
@@ -1241,7 +1916,7 @@ namespace LFPoke
             return l.ToArray();
         }
 
-        private void Poke(Giantess g, bool chest, bool butt = false, bool leg = false, bool pokeEye = false, bool pokeMouth = false)
+        private void Poke(Giantess g, bool chest, bool butt = false, bool leg = false, bool pokeEye = false, bool pokeMouth = false, float power = 1f)
         {
             if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
             var ch = g.dialogue != null ? g.dialogue.character : CharacterType.None;
@@ -1257,6 +1932,7 @@ namespace LFPoke
             }
 
             float gain = (pokeEye ? pers.facePerPoke * 3f : pokeMouth ? pers.facePerPoke * 1.2f : butt ? pers.buttGain : chest ? pers.chestPerPoke * (_chestAnnoyance.Value / 2f) : pers.facePerPoke) / (1f + _affPatience.Value * PatienceAffection(g.dialogue != null ? g.dialogue.character : CharacterType.None, m.affection));
+            gain *= Mathf.Clamp(power, 1f, 2f);   // a powered-up chest poke annoys her more
             m.annoyance = Mathf.Min(m.annoyance + gain, _levelAt[_levelAt.Length - 1] + 3f);
             int lvl = LevelOf(m.annoyance);
             if (butt) lvl = pers.buttLevels[lvl];
@@ -1370,6 +2046,7 @@ namespace LFPoke
             }
             Log.LogInfo($"[Tickle] {ch} annoyance={m.annoyance:F1} level={lvl}");
             if (foot) MaybeStomp(g, lvl);
+            if (foot) MaybeRedToes(g);
             m.madPokes = lvl >= 4 ? m.madPokes + 1 : 0;
             if (foot && _dropEnabled.Value && !_dropping && m.madPokes >= _dropAfter.Value && Plugin_Active.Poses.TryGetValue(g, out var tp) && tp == Pose.Free)
             {
@@ -1384,6 +2061,7 @@ namespace LFPoke
             var pp = Personality.For(g.dialogue != null ? g.dialogue.character : CharacterType.None);
             m.annoyance = Mathf.Max(0f, m.annoyance - pp.patCalm * (_patCalm.Value / 3f));
             int lvl = LevelOf(m.annoyance);
+            RedJealousy(g);
             // Still quite annoyed -> grudging blush; otherwise happy.
             var (eye, mouth) = lvl >= 3 ? ("shy eyes", "shy mouth") : ("happy eyes", "happy mouth");
             var em = g.expressionManager;
@@ -1410,7 +2088,7 @@ namespace LFPoke
         private const int HeadpatKey = 100;
 
         private AudioSource _touchAudio, _sfxAudio;
-        private const int TouchKey = 101, PatKey = 102, BoobKey = 103, TickleKey = 104, FootKey = 105, SlapKey = 106;
+        private const int TouchKey = 101, PatKey = 102, BoobKey = 103, TickleKey = 104, FootKey = 105, SlapKey = 106, SqueakKey = 107;
 
         /// <summary>F9: save every loaded AudioClip as WAV (to pick sounds by ear).</summary>
         private void DumpAllClips()
@@ -1493,13 +2171,36 @@ namespace LFPoke
             else if (string.Equals(setting?.Trim(), "Boop", StringComparison.OrdinalIgnoreCase)) clip = _boop ??= MakeTone("LFPokeBoop", 0.09f, 880f, 520f, 38f);
             else if (string.Equals(setting?.Trim(), "Pat", StringComparison.OrdinalIgnoreCase)) clip = _pat ??= MakeTone("LFPokePat", 0.12f, 300f, 180f, 30f);
             else if (string.Equals(setting?.Trim(), "Slap", StringComparison.OrdinalIgnoreCase)) clip = _slap ??= MakeSlap();
+            else if (string.Equals(setting?.Trim(), "Squeak", StringComparison.OrdinalIgnoreCase)) clip = _squeak ??= MakeSqueak();
             if (clip == null) { PlayGameSound(setting); return; }
             if (_touchAudio == null) { _touchAudio = gameObject.AddComponent<AudioSource>(); _touchAudio.playOnAwake = false; _touchAudio.spatialBlend = 0f; }
             _touchAudio.pitch = UnityEngine.Random.Range(0.92f, 1.08f);
             _touchAudio.PlayOneShot(clip, _touchVolume.Value);
         }
 
-        private AudioClip _slap;
+        private AudioClip _slap, _squeak;
+
+        /// <summary>A rubbed-glass squeak: a short, wobbling high tone with a little friction noise.</summary>
+        private static AudioClip MakeSqueak()
+        {
+            const int rate = 44100;
+            int n = (int)(rate * 0.22f);
+            var data = new float[n];
+            var rnd = new System.Random(3);
+            double phase = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / rate, u = (float)i / n;
+                float f = 1900f + 500f * Mathf.Sin(u * Mathf.PI) + 120f * Mathf.Sin(t * 2f * Mathf.PI * 38f);   // rising-falling with a stick-slip wobble
+                phase += 2 * Math.PI * f / rate;
+                float env = Mathf.Sin(u * Mathf.PI) * (0.75f + 0.25f * Mathf.Sin(t * 2f * Mathf.PI * 38f));
+                float noise = (float)(rnd.NextDouble() * 2.0 - 1.0) * 0.08f;
+                data[i] = ((float)Math.Sin(phase) * 0.35f + (float)Math.Sin(phase * 2) * 0.08f + noise) * env;
+            }
+            var clip = AudioClip.Create("LFPokeSqueak", n, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
 
         /// <summary>A cartoon slap: a sharp burst of noise with a quick, slightly muffled decay.</summary>
         private static AudioClip MakeSlap()
@@ -1560,7 +2261,14 @@ namespace LFPoke
             {
                 dm.InterruptCurrentDialogue();
                 var set = quit || (PunishMode && _drops >= _quitAfter.Value) ? lsd.Quit : lsd.Drop;
-                var line = PickLine(g, set);
+                var lsS = Lines.For(g.dialogue.character);
+            if (ShrunkNow && lsS?.Shrunk != null && UnityEngine.Random.value < 0.3f)
+            {
+                // You are tiny right now: "look how small you are" – or, when you keep bugging her, her angry version.
+                bool mad = _moods.TryGetValue(g, out var mS) && LevelOf(mS.annoyance) >= 3;
+                set = mad && lsS.ShrunkMad != null ? lsS.ShrunkMad : lsS.Shrunk;
+            }
+            var line = PickLine(g, set);
                 dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, line.expression, line.key));
                 Log.LogInfo($"[Talk] {line.key}");
             }
@@ -1623,7 +2331,27 @@ namespace LFPoke
                 if (CanAnimate(g)) StartCoroutine(TeaseStomp(g));   // Akipo: her angry stomp
             }
             StartCoroutine(DangerFlash(player, shrink ? 3f : 2f));
-            if (shrink && player != null && !_shrunk) StartCoroutine(ShrinkPlayer(player));
+            // Red announces her punishment; after Blue's, Red remarks on it.
+            if (g != null && who == CharacterType.RedTwin && UnityEngine.Random.value < 0.6f)
+                StartCoroutine(SayAfter(g, RedPunishLines[UnityEngine.Random.Range(0, RedPunishLines.Length)]));
+            if (who == CharacterType.BlueTwin)
+            {
+                var redG = FindObjectsOfType<Giantess>().FirstOrDefault(x => x.dialogue != null && x.dialogue.character == CharacterType.RedTwin);
+                if (redG != null && UnityEngine.Random.value < 0.5f) StartCoroutine(SayAfterDelay(redG, RL("REDTWIN_DIALOGUE_ATTACK_EARLY_MISS_3_F", DialogueExpression.Smug), 3f));
+            }
+            if (shrink && player != null && !_shrunk)
+            {
+                StartCoroutine(ShrinkPlayer(player));
+                // Someone else notices how small you are now (not the one who shrank you).
+                var others = FindObjectsOfType<Giantess>().Where(x => x != null && x.dialogue != null && x.dialogue.character != who && Lines.For(x.dialogue.character)?.Shrunk != null).ToList();
+                if (others.Count > 0)
+                {
+                    var o2 = others[UnityEngine.Random.Range(0, others.Count)];
+                    var lsO = Lines.For(o2.dialogue.character);
+                    yield return new WaitForSeconds(2f);
+                    StartCoroutine(SayAfter(o2, lsO.Shrunk[UnityEngine.Random.Range(0, lsO.Shrunk.Length)]));
+                }
+            }
             else if (shrink && player != null && _shrunk && _launchUp.Value > 0f)
             {
                 // Already tiny: she sends you flying (the game's own knock-back stun), and you stay tiny longer.
@@ -1637,12 +2365,66 @@ namespace LFPoke
                     try { player.shieldAnimator.Flash(1f); } catch { }   // the game's hit flash + sound (no damage)
                     player.SendFlyingStun(toHer.normalized, player.controller.m_Jumping, 1f, _launchUp.Value, pierceShrunkImmunity: true);
                     Log.LogInfo("[Punish] already tiny: sent flying");
+                    StartCoroutine(FlyingComment(who));
+                    if (who == CharacterType.RedTwin && g != null) StartCoroutine(RedSentYouFlying(g));
                 }
                 catch (Exception e) { Log.LogWarning("[Punish] launch: " + e.Message); }
             }
             yield return new WaitForSeconds(2f);
             try { if (g != null) { g.expressionManager.eyeOverride.ClearEvent(); g.expressionManager.mouthOverride.ClearEvent(); } } catch { }
             _punishing = false;
+        }
+
+        private static readonly Lines.Line[] RedPunishLines =
+        {
+            RL("REDTWIN_DIALOGUE_ATTACK_STOMP_START_1", DialogueExpression.Smug),
+            RL("REDTWIN_DIALOGUE_ATTACK_STOMP_START_5", DialogueExpression.Smug),
+        };
+
+        private IEnumerator SayAfterDelay(Giantess g, Lines.Line line, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (g != null) yield return SayAfter(g, line);
+        }
+
+        private static readonly Dictionary<CharacterType, Lines.Line[]> SentFlyingSeen = new Dictionary<CharacterType, Lines.Line[]>
+        {
+            { CharacterType.RedTwin, new[] { RL("REDTWIN_DIALOGUE_ATTACK_STOMP_START_4", DialogueExpression.Smug), RL("BLUETWIN_DIALOGUE_WALKING_WARN_LAUNCH_5_F", DialogueExpression.Laugh) } },
+            { CharacterType.Akipo, new[] {
+                RL("AKIPO_DIALOGUE_ATTACK_EARLY_MISS_7_1", DialogueExpression.Shocked),
+                RL("AKIPO_DIALOGUE_ATTACK_EARLY_STUN_START_2", DialogueExpression.Shocked),
+                RL("AKIPO_DIALOGUE_ATTACK_EARLY_STUN_START_4", DialogueExpression.NeutralTilt),
+                RL("AKIPO_DIALOGUE_LEVELSTART_ETERNALNIGHT_8_1", DialogueExpression.Shocked) } },
+        };
+
+        /// <summary>Red sent you flying herself: a quip (sometimes a sheepish one with a follow-up).</summary>
+        private IEnumerator RedSentYouFlying(Giantess red)
+        {
+            yield return new WaitForSeconds(0.6f);
+            var dm = DialogueManager.Instance;
+            float until = Time.time + 6f;
+            while (dm != null && dm.IsInProgress && Time.time < until) yield return null;
+            if (red == null || dm == null || dm.IsInProgress) yield break;
+            if (UnityEngine.Random.value < 0.5f)
+                dm.AddDialgoue(new DialogueExpressionAndText(CharacterType.RedTwin, DialogueExpression.Laugh, "REDTWIN_DIALOGUE_ATTACK_EARLY_MISS_3_1"));
+            else
+            {
+                dm.AddDialgoue(new DialogueExpressionAndText(CharacterType.RedTwin, DialogueExpression.Shocked, "REDTWIN_DIALOGUE_ATTACK_EARLY_MISS_2_1"));
+                if (UnityEngine.Random.value < 0.5f)
+                    dm.AddDialgoue(new DialogueExpressionAndText(CharacterType.RedTwin, DialogueExpression.Embarrased, "REDTWIN_DIALOGUE_ATTACK_EARLY_MISS_2_3"));
+            }
+            _nextTalk = Time.time + _talkCooldown.Value;
+        }
+
+        /// <summary>You got sent flying: someone else (not the one who did it) comments.</summary>
+        private IEnumerator FlyingComment(CharacterType by)
+        {
+            var seen = FindObjectsOfType<Giantess>().Where(x => x != null && x.dialogue != null && x.dialogue.character != by && SentFlyingSeen.ContainsKey(x.dialogue.character)).ToList();
+            if (seen.Count == 0) yield break;
+            var g = seen[UnityEngine.Random.Range(0, seen.Count)];
+            yield return new WaitForSeconds(1.2f);
+            var lines = SentFlyingSeen[g.dialogue.character];
+            StartCoroutine(SayAfter(g, lines[UnityEngine.Random.Range(0, lines.Length)]));
         }
 
         /// <summary>The game's danger effect (red edges, heartbeat) for a moment – like Akipo's angry foot massage.</summary>
@@ -1708,7 +2490,9 @@ namespace LFPoke
             Log.LogInfo("[Punish] you are back to normal size");
         }
 
-        private void PlayGameSound(string name)
+        private void PlayGameSound(string name) => PlayGameSound(name, 1f);
+
+        private void PlayGameSound(string name, float volume)
         {
             if (string.IsNullOrWhiteSpace(name) || AudioManager.Instance == null) return;
             if (!Enum.TryParse(name.Trim(), true, out SoundType type)) { Log.LogWarning($"Unknown SoundType '{name}'"); return; }
@@ -1718,7 +2502,7 @@ namespace LFPoke
             if (_sfxAudio == null) { _sfxAudio = gameObject.AddComponent<AudioSource>(); _sfxAudio.playOnAwake = false; _sfxAudio.spatialBlend = 0f; }
             // Game SFX are mastered loud; the game itself plays e.g. UIReject at 0.1 volume, 0.9 pitch.
             _sfxAudio.pitch = UnityEngine.Random.Range(0.85f, 0.95f);
-            _sfxAudio.PlayOneShot(clip, _touchVolume.Value * 0.2f);
+            _sfxAudio.PlayOneShot(clip, _touchVolume.Value * 0.2f * Mathf.Clamp(volume, 0.1f, 3f));
         }
 
         /// <summary>
@@ -1754,6 +2538,283 @@ namespace LFPoke
         }
 
         /// <summary>Queue one existing Akipo line (game dialogue box; LFTTS voices it).</summary>
+        // ---------------------------------------------------------------- the Twins lose you (AFK, out of sight)
+
+        private Vector3 _afkPos;
+        private Quaternion _afkRot;
+        private float _afkSince = -1f, _nextLostCheck, _lostCooldownUntil;
+        private bool _lostSaid, _waitingReturn;
+
+        private static readonly (CharacterType who, string key, DialogueExpression e)[] TwinsWelcome =
+        {
+            (CharacterType.RedTwin, "REDTWIN_DIALOGUE_GREETINGS_A_9", DialogueExpression.Smug),
+            (CharacterType.BlueTwin, "BLUETWIN_DIALOGUE_IDLE_INSIDEBUILDING_2_1", DialogueExpression.NeutralTilt),
+            (CharacterType.BlueTwin, "BLUETWIN_DIALOGUE_GREETINGS_A_7", DialogueExpression.OpenSmile),
+        };
+
+        /// <summary>After they lost you: once one of them sees you again, she says so.</summary>
+        private void CheckReturn(Camera cam)
+        {
+            if (cam == null) return;
+            foreach (var g in FindObjectsOfType<Giantess>())
+            {
+                if (g.dialogue == null || (g.dialogue.character != CharacterType.RedTwin && g.dialogue.character != CharacterType.BlueTwin)) continue;
+                if (!Sees(g, cam.transform.position)) continue;
+                var dm = DialogueManager.Instance;
+                if (dm == null || dm.IsInProgress) return;
+                var w = TwinsWelcome[UnityEngine.Random.Range(0, TwinsWelcome.Length)];
+                dm.AddDialgoue(new DialogueExpressionAndText(w.who, w.e, w.key));
+                _waitingReturn = false;
+                Log.LogInfo($"[Lost] found you again: {w.key}");
+                return;
+            }
+        }
+
+        /// <summary>Lobby: you stand still for a while where the Twins can't see you – they wonder where you went.</summary>
+        private void WatchTwinsLostYou()
+        {
+            if (!_twinsLost.Value) return;
+            var setup = SetupManager.Instance; var pl = PlayerDriver.LocalPlayer;
+            if (setup == null || !setup.isLobby || pl == null || SceneLoader.InSceneTransition) { _afkSince = -1f; return; }
+            var cam = Camera.main;
+            Vector3 pos = pl.transform.position; Quaternion rot = cam != null ? cam.transform.rotation : Quaternion.identity;
+            bool active = _afkSince < 0f || (pos - _afkPos).sqrMagnitude > 0.0004f || Quaternion.Angle(rot, _afkRot) > 1f
+                          || Input.anyKey || Input.GetMouseButton(0) || Input.GetMouseButton(1);
+            if (active) { _afkSince = Time.time; _afkPos = pos; _afkRot = rot; _lostSaid = false; }
+            if (_waitingReturn && Time.time >= _nextLostCheck) { _nextLostCheck = Time.time + 0.5f; CheckReturn(cam); }
+            if (active) return;
+            if (_lostSaid || Time.time < _lostCooldownUntil || Time.time - _afkSince < _afkSeconds.Value || Time.time < _nextLostCheck) return;
+            _nextLostCheck = Time.time + 1f;
+            Giantess red = null, blue = null;
+            foreach (var g in FindObjectsOfType<Giantess>())
+            {
+                if (g.dialogue == null) continue;
+                if (g.dialogue.character == CharacterType.RedTwin) red = g;
+                else if (g.dialogue.character == CharacterType.BlueTwin) blue = g;
+            }
+            if (red == null || blue == null || cam == null) return;
+            if (Sees(red, cam.transform.position) || Sees(blue, cam.transform.position)) return;
+            var dm = DialogueManager.Instance;
+            if (dm == null || dm.IsInProgress) return;
+            _lostSaid = true;
+            _waitingReturn = true;
+            _lostCooldownUntil = Time.time + 300f;
+            if (UnityEngine.Random.value < 0.5f)
+            {
+                dm.AddDialgoue(new DialogueExpressionAndText(CharacterType.BlueTwin, DialogueExpression.NeutralTilt, "BLUETWIN_DIALOGUE_TITLE_RANDOM_22_1"));
+                dm.AddDialgoue(new DialogueExpressionAndText(CharacterType.RedTwin, DialogueExpression.Shocked, "BLUETWIN_DIALOGUE_TITLE_RANDOM_22_2_B"));
+            }
+            else dm.AddDialgoue(new DialogueExpressionAndText(CharacterType.RedTwin, DialogueExpression.NeutralTilt, "REDTWIN_DIALOGUE_TITLE_RANDOM_17_1"));
+            Log.LogInfo("[Lost] the Twins can't see you – where did the small one go?");
+        }
+
+        /// <summary>Can she see this point: nothing but characters (or you) between her head and it?</summary>
+        private static bool Sees(Giantess g, Vector3 target)
+        {
+            try
+            {
+                var head = g.animator != null ? g.animator.GetBoneTransform(HumanBodyBones.Head) : null;
+                Vector3 from = head != null ? head.position : g.transform.position + Vector3.up * g.scale * 25f;
+                Vector3 d = target - from; float dist = d.magnitude;
+                if (dist < 0.01f) return true;
+                foreach (var h in Physics.RaycastAll(from, d / dist, dist, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (h.collider == null) continue;
+                    if (h.collider.GetComponentInParent<Giantess>() != null) continue;      // the characters themselves
+                    if (h.collider.GetComponentInParent<PlayerDriver>() != null) continue;  // you
+                    return false;   // a wall, a house, a tree…
+                }
+                return true;
+            }
+            catch { return true; }
+        }
+
+        // ---------------------------------------------------------------- Red's jealousy (headpats only)
+
+        private static Lines.Line RL(string k, DialogueExpression e) => new Lines.Line(k, e);
+        private static readonly Lines.Line[] RedJealous =
+        {
+            RL("REDTWIN_DIALOGUE_WALKING_WARN_DEATH_6_3_B", DialogueExpression.NeutralTilt),
+            RL("REDTWIN_DIALOGUE_IDLE_STARING_4", DialogueExpression.Smug),
+            RL("REDTWIN_DIALOGUE_IDLE_INSIDEBUILDING_1_1", DialogueExpression.NeutralTilt),
+        };
+        private static readonly Lines.Line RedCutie = RL("REDTWIN_DIALOGUE_WALKING_WARN_DEATH_6_4", DialogueExpression.Smug);
+        private static readonly Lines.Line[] RedWelcomeBack =
+        {
+            RL("REDTWIN_DIALOGUE_HOUSE_SURVIVED_NORMAL_REPEAT_3_2", DialogueExpression.Smug),
+            RL("REDTWIN_DIALOGUE_WALKING_WARN_SURVIVE_5_1", DialogueExpression.Glowing),
+        };
+
+        private readonly List<float> _othersPats = new List<float>();
+        private float _redJealousAt = -999f, _redNextJealous = -999f, _nextBlueHair = -999f;
+        private bool _blueMostPatted;
+
+        /// <summary>Headpats for Blue make Red jealous; patting Red after that gets a welcome back.</summary>
+        private void RedJealousy(Giantess patted)
+        {
+            if (!_jealousy.Value || patted == null || patted.dialogue == null) return;
+            var red = FindObjectsOfType<Giantess>().FirstOrDefault(x => x.dialogue != null && x.dialogue.character == CharacterType.RedTwin);
+            if (red == null) return;
+            if (patted == red)
+            {
+                _othersPats.Clear();
+                if (Time.time - _redJealousAt < 120f)
+                {
+                    _redJealousAt = -999f;
+                    StartCoroutine(SayAfter(red, RedWelcomeBack[UnityEngine.Random.Range(0, RedWelcomeBack.Length)]));
+                }
+                else if (Time.time >= _nextBlueHair && UnityEngine.Random.value < 0.07f)
+                {
+                    // Patting Red's hair: Blue rolls her eyes.
+                    var blue = FindObjectsOfType<Giantess>().FirstOrDefault(x => x.dialogue != null && x.dialogue.character == CharacterType.BlueTwin);
+                    if (blue != null)
+                    {
+                        _nextBlueHair = Time.time + 300f;
+                        StartCoroutine(SayAfter(blue, RL("REDTWIN_DIALOGUE_LEVELSTART_DAWN_REPEAT100_1_B", DialogueExpression.NeutralTilt)));
+                    }
+                }
+                return;
+            }
+            if (patted.dialogue.character != CharacterType.BlueTwin) return;   // only her sister counts
+            _othersPats.Add(Time.time);
+            _othersPats.RemoveAll(t => Time.time - t > 20f);
+            _blueMostPatted = patted.dialogue.character == CharacterType.BlueTwin;
+            if (_othersPats.Count < 3 || Time.time < _redNextJealous) return;
+            _othersPats.Clear();
+            _redNextJealous = Time.time + 60f;
+            _redJealousAt = Time.time;
+            var line = UnityEngine.Random.value < 0.4f ? RedCutie : RedJealous[UnityEngine.Random.Range(0, RedJealous.Length)];
+            StartCoroutine(SayAfter(red, line));
+        }
+
+        private float _nextRedToes = -999f;
+
+        /// <summary>Tickling Blue's soles: now and then Red teases her sister about it.</summary>
+        private void MaybeRedToes(Giantess tickled)
+        {
+            if (!_jealousy.Value || tickled?.dialogue == null || tickled.dialogue.character != CharacterType.BlueTwin) return;
+            if (Time.time < _nextRedToes || UnityEngine.Random.value > 0.15f) return;
+            var red = FindObjectsOfType<Giantess>().FirstOrDefault(x => x.dialogue != null && x.dialogue.character == CharacterType.RedTwin);
+            if (red == null) return;
+            _nextRedToes = Time.time + 90f;
+            StartCoroutine(SayAfter(red, RL("BLUETWIN_DIALOGUE_GROW_END_4_R", DialogueExpression.Smug)));
+        }
+
+        /// <summary>Her line once the current dialogue is over (it may be the patted one's answer).</summary>
+        private IEnumerator SayAfter(Giantess g, Lines.Line line)
+        {
+            yield return new WaitForSeconds(0.6f);
+            float until = Time.time + 8f;
+            var dm = DialogueManager.Instance;
+            while (dm != null && dm.IsInProgress && Time.time < until) yield return null;
+            if (g == null || dm == null || dm.IsInProgress) yield break;
+            if (!_talkHidden.Value && !DialogueVisible(dm)) yield break;
+            dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, line.expression, line.key));
+            _nextTalk = Time.time + _talkCooldown.Value;
+            Log.LogInfo($"[Jealous] {line.key}");
+        }
+
+        private float _nextStrokeTalk, _nextWhyStop;
+
+        private static readonly Dictionary<CharacterType, Lines.Line[]> WhyStop = new Dictionary<CharacterType, Lines.Line[]>
+        {
+            // Akipo only: a shy little "Can we continue?" (the Twins have no line that fits).
+            { CharacterType.Akipo, new[] { RL("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_Q_C", DialogueExpression.Sad) } },
+        };
+
+        /// <summary>
+        /// She was dozing off under your headpats and you stopped: after a moment she looks a little sad and
+        /// disappointed (everyone); Akipo also asks whether you can go on.
+        /// </summary>
+        private IEnumerator WhyDidYouStop(Giantess g)
+        {
+            if (g == null || g.dialogue == null) yield break;
+            yield return new WaitForSeconds(2f + UnityEngine.Random.Range(0.5f, 1.2f));
+            if (g == null || _strokeG != null) yield break;   // you went on
+            _nextWhyStop = Time.time + 45f;
+            var ex = g.expressionManager;
+            try { ex.eyeOverride.SetBehaviour(ExpressionEnum.Sad); ex.mouthOverride.SetBehaviour(ExpressionEnum.Sad); _sadG = g; } catch { }
+            var dm = DialogueManager.Instance;
+            if (WhyStop.TryGetValue(g.dialogue.character, out var lines) && dm != null && !dm.IsInProgress && (_talkHidden.Value || DialogueVisible(dm)))
+            {
+                var line = lines[UnityEngine.Random.Range(0, lines.Length)];
+                dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, line.expression, line.key));
+                _nextTalk = Time.time + _talkCooldown.Value;
+                Log.LogInfo($"[Stroke] why did you stop: {line.key}");
+            }
+            // A sad little look for a few seconds – unless you pat her again.
+            float until = Time.time + 4f;
+            while (g != null && _strokeG != g && Time.time < until) yield return null;
+            if (_sadG == g) { try { if (g != null) { ex.eyeOverride.ClearBehaviour(); ex.mouthOverride.ClearBehaviour(); } } catch { } _sadG = null; }
+        }
+
+        private Giantess _sadG, _dozeG;
+
+        private IEnumerator EndDozeFace(Giantess g)
+        {
+            yield return new WaitForSeconds(2.1f);
+            if (g != null && _strokeG != g && _dozeG == g) DozeFace(g, false);
+        }
+
+        /// <summary>Dozing under slow headpats: eyes closed and a closed, content smile (not the open happy mouth).</summary>
+        private void DozeFace(Giantess g, bool dozing)
+        {
+            if (g == null) return;
+            try
+            {
+                var ex = g.expressionManager;
+                if (dozing)
+                {
+                    ex.eyeOverride.SetEvent("happy eyes");
+                    ex.mouthOverride.ClearEvent();
+                    ex.mouthOverride.SetBehaviour(ExpressionEnum.MouthSmile);
+                    _dozeG = g;
+                }
+                else if (_dozeG == g) { ex.mouthOverride.ClearBehaviour(); _dozeG = null; }
+            }
+            catch { }
+        }
+
+        /// <summary>You pat her again while she looks sad: she lights up right away.</summary>
+        private void CheerUp(Giantess g)
+        {
+            if (g == null || _sadG != g) return;
+            _sadG = null;
+            try
+            {
+                g.expressionManager.eyeOverride.ClearBehaviour();
+                g.expressionManager.mouthOverride.ClearBehaviour();
+                g.expressionManager.eyeOverride.SetEvent("happy eyes");
+                g.expressionManager.mouthOverride.SetEvent("happy mouth");
+                if (_moods.TryGetValue(g, out var m)) { m.showing = true; m.clearAt = Time.time + _reactionSeconds.Value * 1.5f; }
+            }
+            catch { }
+        }
+
+        private static readonly Dictionary<string, (float chance, (CharacterType who, DialogueExpression e, string key)[] lines)> FollowUps
+            = new Dictionary<string, (float, (CharacterType, DialogueExpression, string)[])>
+        {
+            { "AKIPO_DIALOGUE_HOUSE_START_REPEAT_3_1", (0.7f, new[] {
+                (CharacterType.Akipo, DialogueExpression.Smug, "AKIPO_DIALOGUE_HOUSE_START_REPEAT_3_2") }) },
+            // Tiny and bugging Red: she winds up… and melts, because you are so tiny.
+            { "REDTWIN_DIALOGUE_STATUE_WARNING_REPEAT_3_1", (1f, new[] {
+                (CharacterType.RedTwin, DialogueExpression.Sad, "REDTWIN_DIALOGUE_STATUE_WARNING_REPEAT_3_2"),
+                (CharacterType.RedTwin, DialogueExpression.Frown, "REDTWIN_DIALOGUE_STATUE_WARNING_REPEAT_3_3") }) },
+            { "REDTWIN_DIALOGUE_ATTACK_STOMP_DODGE_2_2", (0.4f, new[] {
+                (CharacterType.RedTwin, DialogueExpression.Glowing, "REDTWIN_DIALOGUE_ATTACK_STOMP_DODGE_2_3") }) },
+            // Blue thinks it's dust on her chest; Red teases, Blue snaps back.
+            { "BLUETWIN_DIALOGUE_TITLE_RANDOM_15_1", (0.5f, new[] {
+                (CharacterType.RedTwin, DialogueExpression.Smug, "BLUETWIN_DIALOGUE_TITLE_RANDOM_15_2_R"),
+                (CharacterType.BlueTwin, DialogueExpression.Angry, "BLUETWIN_DIALOGUE_TITLE_RANDOM_15_3") }) },
+            // Blue worries about her outfit; Red reassures (and teases), Blue agrees.
+            { "BLUETWIN_DIALOGUE_TITLE_RANDOM_21_1", (0.5f, new[] {
+                (CharacterType.RedTwin, DialogueExpression.OpenSmile, "BLUETWIN_DIALOGUE_TITLE_RANDOM_21_2_B"),
+                (CharacterType.RedTwin, DialogueExpression.Smug, "BLUETWIN_DIALOGUE_TITLE_RANDOM_21_3_B"),
+                (CharacterType.BlueTwin, DialogueExpression.OpenSmile, "BLUETWIN_DIALOGUE_TITLE_RANDOM_21_4") }) },
+        };
+
+        private static readonly HashSet<string> RareLines = new HashSet<string> { "REDTWIN_DIALOGUE_QUESTION_KEEPUP_A_1_5", "REDTWIN_DIALOGUE_LEVELSTART_LONGDAY_REPEAT100_1_1" };
+
         private void Say(Giantess g, Lines.Line[] set, bool force)
         {
             if (!_talk.Value || set == null || set.Length == 0) return;
@@ -1769,10 +2830,26 @@ namespace LFPoke
                 return;
             }
             if (!first && Time.time < _nextTalk) return;
+            // Stroking: a line now and then, not with every stroke – and none while she dozes under slow headpats.
+            if (_strokeG != null && Time.time < _nextStrokeTalk) return;
+            if (_strokeG != null && !_strokeFace && !_strokeFoot && _leanBoost >= 0.5f) return;
             if (!first && !force && UnityEngine.Random.value > _talkChance.Value) return;
             var line = PickLine(g, set);
+            // A few lines are kept rare: usually another one is picked instead.
+            for (int r = 0; r < 4 && RareLines.Contains(line.key) && UnityEngine.Random.value > 0.2f; r++) line = PickLine(g, set);
             dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, line.expression, line.key));
+            // Lines that open a little Twins exchange in the game: sometimes the rest of it follows.
+            if (FollowUps.TryGetValue(line.key, out var fu) && UnityEngine.Random.value < fu.chance)
+                foreach (var f in fu.lines) dm.AddDialgoue(new DialogueExpressionAndText(f.who, f.e, f.key));
+            // Red's "perfectly acceptable addiction" sometimes gets her own follow-up.
+            if (line.key == "BLUETWIN_DIALOGUE_GROW_END_27_3_R" && UnityEngine.Random.value < 0.2f)
+                dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, DialogueExpression.Laugh, "REDTWIN_DIALOGUE_LEVELSTART_DAWN_FIRST_2_3"));
+            if (line.key == "REDTWIN_DIALOGUE_QUESTION_KEEPUP_A_1_5" && UnityEngine.Random.value < 0.4f)
+                dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, DialogueExpression.Glowing, "REDTWIN_DIALOGUE_QUESTION_KEEPUP_A_1_6"));
+            if (line.key == "BLUETWIN_DIALOGUE_GROW_END_9_R" && UnityEngine.Random.value < 0.4f)
+                dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, DialogueExpression.Smug, "REDTWIN_DIALOGUE_LEVELSTART_DAWN_REPEAT50_1_2"));
             _nextTalk = Time.time + _talkCooldown.Value;
+            if (_strokeG != null) _nextStrokeTalk = Time.time + 10f;
             Log.LogInfo($"[Talk] {line.key}");
         }
 
@@ -1807,7 +2884,7 @@ namespace LFPoke
         {
             string root = Path.Combine(Plugin.Dir, "sounds");
             if (!Directory.Exists(root)) { Log.LogInfo($"No sounds folder ({root}), poking is silent."); yield break; }
-            var folders = Enumerable.Range(0, Reactions.Length).Select(i => (i, "level" + i)).Append((HeadpatKey, "headpat")).Append((TouchKey, "touch")).Append((PatKey, "pat")).Append((BoobKey, "boob")).Append((TickleKey, "tickle")).Append((FootKey, "foot")).Append((SlapKey, "slap"));
+            var folders = Enumerable.Range(0, Reactions.Length).Select(i => (i, "level" + i)).Append((HeadpatKey, "headpat")).Append((TouchKey, "touch")).Append((PatKey, "pat")).Append((BoobKey, "boob")).Append((TickleKey, "tickle")).Append((FootKey, "foot")).Append((SlapKey, "slap")).Append((SqueakKey, "squeak"));
             foreach (var (lvl, name) in folders)
             {
                 string dir = Path.Combine(root, name);

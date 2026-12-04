@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.5.0 – cuddles
+
+Tested against LethalFantasy beta 1.0.3.
+
+**Touch**
+
+- Headpats by stroking: hold the mouse on her head and move it left and right.
+  She leans into your hand – and the slower you go, the more she enjoys it.
+- Her face can be caressed the same way (cheeks, chin – try a little lower);
+  a quick click is still a poke.
+- Her soles too: fast strokes tickle, slow ones are something else.
+- Power pokes: hold the mouse on her chest or butt and let go – the longer you
+  wind up, the stronger it gets (your class matters). The same works on eyes.
+- Eye pokes make her flinch away. Blue's glasses can be polished.
+- Little hearts while she enjoys it.
+
+**Talk**
+
+- The Twins have more to say to each other – and about who you pay attention to.
+- Every line reviewed again: three lines the game no longer has were removed,
+  misfits replaced with better ones, a few new reactions added.
+- She talks a little less often (`[Talk] Chance` 0.25, `CooldownSeconds` 5),
+  and not at all while she dozes off.
+
+**Fixes**
+
+- Being tiny no longer gets you stuck on the characters' feet.
+- After she shrinks back, her footsteps sound her size again.
+
 ## 0.4.0 – Secret, punishments, more reactions
 
 Tested against LethalFantasy beta 1.0.3.

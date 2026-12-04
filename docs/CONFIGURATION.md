@@ -15,6 +15,11 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Chest | `AnnoyancePerPoke` | `2` | Chest poke strength; scales each character's own value (`2` = as designed) |
 | Chest | `JiggleForce` | `120` | Physics push strength (game footsteps use 150-225), `0` = off |
 | Headpat | `CalmPerPat` | `3` | How much a pat calms her; scales each character's own value (`3` = as designed) |
+| Headpat | `Stroke` | `true` | Headpat (and face / sole caress) by holding the mouse and moving it left and right; `false` = one click is one pat |
+| Headpat | `GentleStrokeSpeed` | `0.2` | Strokes slower than this (screen widths per second) count as gentle |
+| Headpat | `Hearts` | `true` | Little hearts at your hand while she enjoys it |
+| Face | `EyeFlinch` | `true` | An eye poke makes her jerk her head away |
+| Chest | `PowerPoke` | `true` | Hold the mouse on her chest or butt and release: the longer, the stronger (up to 2x, more with the Brawny class) |
 | Feet | `Enabled` | `true` | Tickling soles and tummy |
 | Free | `Enabled` / `Reach` | `true` / `0.75` | Touching in free roam, and your arm's reach |
 | Free | `LobbyClimbing` / `HoldToPickupSeconds` | `true` / `1` | Some perks matter in the lobby too. Off = the lobby as the game has it |
@@ -27,21 +32,24 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Personality | `AffectionPatience` | `1.0` | How much affection increases patience, `0` = ignore affection |
 | Personality | `FondAffection` | `0.8` | Affection (0..1) from which Red enjoys chest pokes |
 | Personality | `AffectionOverrideAkipo/Red/Blue` | `-1` | Test value for affection (0..1), `-1` = the game's real value |
-| Talk | `Enabled` / `Chance` / `CooldownSeconds` | `true` / `0.35` / `3` | How often she answers (the first touch and a mood change always talk) |
+| Talk | `Enabled` / `Chance` / `CooldownSeconds` | `true` / `0.25` / `5` | How often she answers (the first touch and a mood change always talk) |
 | Talk | `WhenUIHidden` | `true` | Also talk when the level-select UI is hidden with its eye button |
+| Talk | `RedJealousy` | `true` | Red has opinions about who you pat |
+| Talk | `TwinsLoseYou` / `TwinsLoseYouAfterSeconds` | `true` / `45` | Stand still out of the Twins' sight for a while… |
 | Drop | `Enabled` / `MadPokesBeforeDrop` | `true` / `3` | Keep poking while she is mad and she has had enough |
 | Drop | `Mode` | `Punish` | `Punish`: find out what she does. `Classic`: the old behaviour – she puts you down, and the game closes the second time |
 | Drop | `ShrinkSeconds` / `ShrinkAmount` / `LaunchUp` | `60` / `0.75` / `1.5` | Punish mode tuning |
 | Drop | `QuitGame` / `DropsBeforeQuit` / `QuitDelaySeconds` | `true` / `2` / `2.5` | Classic mode: close the game on the second drop, after a short pause |
 | Sound | `FaceSound` / `FootSound` / `ShoeSound` / `GlassesSound` / `BreastSound` / `HeadpatSound3` | `ItemNatureGrab` / `ItemMeatGrap` / `PlayerStepWalkway` / `ItemGlassGrab` / `Cauldron` / `PlayerStepGrass` | Sound per touch: a game sound type name, `Boop`, `Pat` or empty |
-| Sound | `SlapSound` | `Slap` | Punish mode sound: `Slap` (built-in), a game sound type name or empty |
+| Sound | `SlapSound` | `Slap` | Slap sound: `Slap` (built-in), a game sound type name or empty |
+| Sound | `GlassesCleanSound` / `GlassesCrackSound` | `Squeak` / `BuildingGlass` | Polishing Blue's glasses (built-in squeak) and… a very strong poke on them |
 | Debug | `LogClicks` | `false` | Log every click (hit body part, bones, distances) |
 
 ## Custom sounds
 
 Optional: create a folder under `BepInEx\plugins\LFPoke\sounds\`
 and put `.ogg`/`.wav` files in it – `touch` (face), `foot` (legs and soles),
-`tickle` (tummy), `boob` (chest and butt), `pat` (headpat), `slap`, or
+`tickle` (tummy), `boob` (chest and butt), `pat` (headpat), `slap`, `squeak` (glasses), or
 `level0`-`level4` (one per mood). None of these folders are needed; the mod
 only creates `sounds\boob` itself when it records the cauldron sound.
 

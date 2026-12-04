@@ -19,7 +19,9 @@ Push your luck too far and she will make you regret it. Handle with care.
 | Pinch a Twin's butt | Red flirts briefly, Blue hates it; the pinched side jiggles |
 | Tickle her soles or tummy | Laughs (Blue doesn't think it's funny); shoes block it, socks don't |
 | Poke her legs | Akipo answers with her shin/thigh lines |
-| Pat the top of her head | Gets happy and calms down (a grudging reaction if she is still annoyed) |
+| Pat the top of her head (hold the mouse and stroke left/right) | Gets happy, calms down and leans into your hand – stroke slowly… |
+| Caress her face or soles the same way | Enjoys it – or gets flustered, depending on how you do it |
+| Hold the mouse on her chest or butt, then let go | A stronger poke, the longer you wind up |
 | Keep poking while she is mad | She has had enough. Find out. |
 
 - **Real hitboxes:** the click is tested against the character's own 3D model in

@@ -24,6 +24,8 @@ namespace LFPoke
             public Line[] Feet;                   // foot jokes, mixed into sole touches
             public Line[] Thigh, Shin;            // leg pokes (Akipo's shrine-blessing reactions)
             // Akipo's foot-grab reactions, by what she wears on her feet / legs
+            public Line[] Shrunk;                 // you are tiny (punishment): "look how small you are"
+            public Line[] ShrunkMad;              // ...and you keep bugging her while tiny
             public Line[] FootBare, FootSocks, FootSlippers, FootHeels, FootShoes, FootStrings, LegBare, LegStockings;
         }
 
@@ -53,6 +55,15 @@ namespace LFPoke
         };
         private static readonly Set Akipo = new Set
         {
+            Shrunk = new[] {
+                L("AKIPO_DIALOGUE_HOUSE_START_REPEAT_3_1", DialogueExpression.NeutralTilt),
+                L("AKIPO_DIALOGUE_HOUSE_START_REPEAT_2_1", DialogueExpression.NeutralTilt),
+                L("AKIPO_DIALOGUE_HOUSE_ARRIVE_10_1", DialogueExpression.Shocked),
+                L("AKIPO_DIALOGUE_HOUSE_IDLE_19", DialogueExpression.Laugh),
+                L("AKIPO_DIALOGUE_HOUSE_IDLE_20", DialogueExpression.OpenSmile),
+                L("AKIPO_DIALOGUE_HOUSE_ARRIVE_REPEAT_12_1", DialogueExpression.Glowing),
+                L("AKIPO_DIALOGUE_HOUSE_ARRIVE_REPEAT_4_1", DialogueExpression.NeutralTilt),
+            },
             FootBare = new[] {
                 L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_BAREFOOT_1", DialogueExpression.NeutralTilt),
                 L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_BAREFOOT_2", DialogueExpression.Smug),
@@ -124,15 +135,15 @@ namespace LFPoke
                 L("AKIPO_DIALOGUE_BLESSING_THIGH_2", DialogueExpression.Glowing),
                 L("AKIPO_DIALOGUE_BLESSING_THIGH_3_1", DialogueExpression.Smug),
                 L("AKIPO_DIALOGUE_BLESSING_THIGH_3_2", DialogueExpression.Glowing),
-                L("AKIPO_DIALOGUE_BLESSING_THIGH_4", DialogueExpression.Glowing),
             },
             Shin = new[] {
-                L("AKIPO_DIALOGUE_BLESSING_SHIN_3_1", DialogueExpression.NeutralTilt),
+                L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_OTHERLEG_3", DialogueExpression.Laugh),
+                L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_LEG_15", DialogueExpression.NeutralTilt),
                 L("AKIPO_DIALOGUE_BLESSING_SHIN_4_1", DialogueExpression.Smug),
                 L("AKIPO_DIALOGUE_BLESSING_SHIN_4_2", DialogueExpression.Glowing),
-                L("AKIPO_DIALOGUE_BLESSING_SHIN_2_2", DialogueExpression.Glowing),
             },
             Feet = new[] {
+                L("AKIPO_DIALOGUE_IDLE_STARING_9", DialogueExpression.NeutralTilt),
                 L("AKIPO_DIALOGUE_BLESSING_FOOT_4", DialogueExpression.Smug),
                 L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_5", DialogueExpression.Embarrased),
                 L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_FOOT_3", DialogueExpression.Glowing),
@@ -146,13 +157,10 @@ namespace LFPoke
                     L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_BAREFOOT_3", DialogueExpression.Laugh),
                     L("AKIPO_DIALOGUE_BLESSING_FOOT_1_2", DialogueExpression.Glowing),
                     L("AKIPO_DIALOGUE_IDLE_STARING_8", DialogueExpression.Glowing),
-                    L("AKIPO_DIALOGUE_EVENT_PET_WHY_NICE_WARM_3", DialogueExpression.Laugh),
-                    L("AKIPO_DIALOGUE_EVENT_MOMMOMENT_REWARD_2", DialogueExpression.Glowing),
                 },
                 new[] {
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_INTRO_K_1", DialogueExpression.Embarrased),
                     L("AKIPO_DIALOGUE_EVENT_PET_RESPONSE_MOMMY_MID_2", DialogueExpression.Embarrased),
-                    L("AKIPO_DIALOGUE_EVENT_FMASSAGE_IDLE_HIGHTENSION_5", DialogueExpression.Embarrased),
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_IDLE_HIGHTENSION_2", DialogueExpression.Embarrased),
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_IDLE_HIGHTENSION_4", DialogueExpression.Embarrased),
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_IDLE_LOWTENSION_1", DialogueExpression.Embarrased),
@@ -163,12 +171,10 @@ namespace LFPoke
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_D_1", DialogueExpression.Angry),
                     L("AKIPO_DIALOGUE_ATTACK_STOMP_DEATH_REPEAT_6_1", DialogueExpression.Frown),
                     L("AKIPO_DIALOGUE_ANGRY_REPEAT_4", DialogueExpression.Frown),
-                    L("AKIPO_DIALOGUE_ATTACK_EXPLOSION_START_2_1", DialogueExpression.Shocked),
                     L("AKIPO_DIALOGUE_RECOIL_START_REPEAT_1", DialogueExpression.Frown),
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_B_1", DialogueExpression.Frown),
                     L("AKIPO_DIALOGUE_WALKING_WARN_SURVIVE_2_2", DialogueExpression.Frown),
                     L("AKIPO_DIALOGUE_ENDGAME_UNFAIR_5_1", DialogueExpression.Frown),
-                    L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_A_1", DialogueExpression.Embarrased),
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_C_2", DialogueExpression.Frown),
                 },
                 new[] {
@@ -194,7 +200,6 @@ namespace LFPoke
                     L("AKIPO_DIALOGUE_BLESSING_CHEST_3_1", DialogueExpression.Embarrased),
                     L("AKIPO_DIALOGUE_BLESSING_CHEST_4", DialogueExpression.Smug),
                     L("AKIPO_DIALOGUE_EVENT_HUG_INTRO_CARETAKER_2", DialogueExpression.EmbarrasedMax),
-                    L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_FAULT_1", DialogueExpression.EmbarrasedMax),
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_1_1", DialogueExpression.EmbarrasedMax),
                     L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_2_2", DialogueExpression.EmbarrasedMax),
                 },
@@ -218,13 +223,12 @@ namespace LFPoke
                 },
             },
             Tickle = new[] {
+                L("AKIPO_DIALOGUE_WALKING_ACCIDENT_STOMP_1", DialogueExpression.Laugh),
                 L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_FOOT_1", DialogueExpression.Laugh),
                 L("AKIPO_DIALOGUE_GROW_END_31_1", DialogueExpression.Laugh),
                 L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_BAREFOOT_3", DialogueExpression.Laugh),
                 L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_OTHERLEG_5", DialogueExpression.Laugh),
                 L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_FOOT_2", DialogueExpression.Glowing),
-                L("AKIPO_DIALOGUE_EVENT_HUG_BOTHERING_WAYYOUARE_E4", DialogueExpression.Laugh),
-                L("AKIPO_DIALOGUE_EVENT_PET_WHY_NICE_WARM_3", DialogueExpression.Laugh),
             },
             HeadpatHappy = new[] {
                 L("AKIPO_DIALOGUE_BLESSING_HEAD_3_1", DialogueExpression.Happy),
@@ -240,11 +244,11 @@ namespace LFPoke
                 L("AKIPO_DIALOGUE_EVENT_LAP_INTRO_GODDESS_5", DialogueExpression.Glowing),
             },
             HeadpatGrudging = new[] {
+                L("AKIPO_DIALOGUE_ATTACK_STOMP_DODGE_2_3", DialogueExpression.Frustrated),
+                L("AKIPO_DIALOGUE_ATTACK_STOMP_DODGE_4_3", DialogueExpression.NeutralTilt),
                 L("AKIPO_DIALOGUE_ATTACK_ESCAPED_END_1", DialogueExpression.Frustrated),
                 L("AKIPO_DIALOGUE_ATTACK_ESCAPED_END_2", DialogueExpression.Frustrated),
-                L("AKIPO_DIALOGUE_ATTACK_ESCAPED_END_3", DialogueExpression.Frustrated),
                 L("AKIPO_DIALOGUE_ATTACK_ESCAPED_END_4", DialogueExpression.Frustrated),
-                L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_NEUTRAL_1", DialogueExpression.Glowing),
             },
             Eye = new[] {
                 L("AKIPO_DIALOGUE_RECOIL_EXPLOSION_1", DialogueExpression.Hurt),
@@ -269,7 +273,6 @@ namespace LFPoke
                 L("AKIPO_DIALOGUE_ATTACK_STOMP_DEATH_REPEAT_4_1", DialogueExpression.Frown),
                 L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_C_3", DialogueExpression.Sad),
                 L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_10", DialogueExpression.Cry),
-                L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_F_7", DialogueExpression.Sad),
             },
             Quit = new[] {
                 L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_E_1", DialogueExpression.Screaming),
@@ -299,6 +302,21 @@ namespace LFPoke
         };
         private static readonly Set Red = new Set
         {
+            ShrunkMad = new[] {
+                L("REDTWIN_DIALOGUE_STATUE_WARNING_FIRST_1_1", DialogueExpression.Angry),
+                L("REDTWIN_DIALOGUE_STATUE_WARNING_REPEAT_3_1", DialogueExpression.Angry),
+                L("REDTWIN_DIALOGUE_ANGRY_REPEAT_2", DialogueExpression.Angry),
+            },
+            Shrunk = new[] {
+                L("REDTWIN_DIALOGUE_HOUSE_START_1_1", DialogueExpression.NeutralTilt),
+                L("REDTWIN_DIALOGUE_ATTACK_EARLY_MISS_4_1", DialogueExpression.Laugh),
+                L("REDTWIN_DIALOGUE_HOUSE_START_REPEAT_1_1", DialogueExpression.Smug),
+                L("REDTWIN_DIALOGUE_HOUSE_ARRIVE_1_1", DialogueExpression.Laugh),
+                L("REDTWIN_DIALOGUE_HOUSE_ARRIVE_2_1", DialogueExpression.Shocked),
+                L("REDTWIN_DIALOGUE_HOUSE_IDLE_3", DialogueExpression.Smug),
+                L("REDTWIN_DIALOGUE_HOUSE_IDLE_7_1", DialogueExpression.OpenSmile),
+                L("REDTWIN_DIALOGUE_TITLE_RANDOM_3", DialogueExpression.Smug),
+            },
             Feet = new[] {
                 L("REDTWIN_DIALOGUE_ENDGAME_CHASE_POOR_RESULT_4_2", DialogueExpression.Smug),
                 L("REDTWIN_DIALOGUE_HOUSE_DEATH_SUCCESS_5_4", DialogueExpression.OpenSmile),
@@ -310,8 +328,6 @@ namespace LFPoke
             Face = new[]
             {
                 new[] {
-                    L("REDTWIN_DIALOGUE_TITLE_RANDOM_11_2", DialogueExpression.Laugh),
-                    L("BLUETWIN_DIALOGUE_ATTACK_STOMP_DODGE_4_F", DialogueExpression.Smug),
                     L("BLUETWIN_DIALOGUE_ATTACK_STOMP_TOOSMALL_2_F", DialogueExpression.Laugh),
                     L("BLUETWIN_DIALOGUE_ATTACK_STOMP_SURVIVE_4_F", DialogueExpression.Smug),
                     L("REDTWIN_DIALOGUE_WALKING_WARN_STOMP_2", DialogueExpression.Smug),
@@ -320,7 +336,6 @@ namespace LFPoke
                 },
                 new[] {
                     L("REDTWIN_DIALOGUE_GROW_END_13_1", DialogueExpression.Embarrased),
-                    L("BLUETWIN_DIALOGUE_LEVELSTART_MEADOW_1_R", DialogueExpression.Embarrased),
                     L("REDTWIN_DIALOGUE_WALKING_ACCIDENT_STOMP_5", DialogueExpression.Glowing),
                     L("REDTWIN_DIALOGUE_HOUSE_ESCAPE_EARLY_REPEAT_1_2", DialogueExpression.Smug),
                     L("REDTWIN_DIALOGUE_HOUSE_SURVIVED_NORMAL_REPEAT_4_2", DialogueExpression.Embarrased),
@@ -331,11 +346,8 @@ namespace LFPoke
                 new[] {
                     L("REDTWIN_DIALOGUE_EXPLOSION_ATTACK_FIRST_1_1", DialogueExpression.Frown),
                     L("REDTWIN_DIALOGUE_ENDGAME_CHASE_POOR_RESULT_3_1", DialogueExpression.Frustrated),
-                    L("REDTWIN_DIALOGUE_HOUSE_DEATH_SUCCESS_4_1", DialogueExpression.Frustrated),
-                    L("REDTWIN_DIALOGUE_RECOIL_START_REPEAT_3", DialogueExpression.Shocked),
                     L("REDTWIN_DIALOGUE_IDLE_STARING_9", DialogueExpression.Frown),
                     L("BLUETWIN_DIALOGUE_LEVELSTART_PLAINS_REPEAT10_1_R", DialogueExpression.Smug),
-                    L("REDTWIN_DIALOGUE_ATTACK_STOMP_TOOSMALL_2_1", DialogueExpression.Frustrated),
                 },
                 new[] {
                     L("REDTWIN_DIALOGUE_EXPLOSION_WARNING_REPEAT_1_3", DialogueExpression.Frustrated),
@@ -358,7 +370,6 @@ namespace LFPoke
                     L("REDTWIN_DIALOGUE_HOUSE_SURVIVED_NORMAL_REPEAT_4_2", DialogueExpression.EmbarrasedMax),
                 },
                 [2] = new[] {
-                    L("REDTWIN_DIALOGUE_TITLE_RANDOM_11_2", DialogueExpression.Laugh),
                     L("BLUETWIN_DIALOGUE_LEVELSTART_GENERIC_5_R", DialogueExpression.Smug),
                     L("BLUETWIN_DIALOGUE_TITLE_RANDOM_9_R", DialogueExpression.Smug),
                     L("BLUETWIN_DIALOGUE_TITLE_RANDOM_11_R", DialogueExpression.Smug),
@@ -382,19 +393,17 @@ namespace LFPoke
                 [4] = RedMad,
             },
             Tickle = new[] {
-                L("REDTWIN_DIALOGUE_GROW_END_28_4", DialogueExpression.Laugh),
-                L("REDTWIN_DIALOGUE_LEVELSTART_DAWN_FIRST_2_3", DialogueExpression.Laugh),
-                L("REDTWIN_DIALOGUE_TITLE_RANDOM_11_2", DialogueExpression.Laugh),
+                L("REDTWIN_DIALOGUE_GROW_END_21_1", DialogueExpression.Laugh),
                 L("BLUETWIN_DIALOGUE_ATTACK_STOMP_TOOSMALL_2_F", DialogueExpression.Laugh),
-                L("REDTWIN_DIALOGUE_WALKING_ACCIDENT_DEATH_5_4", DialogueExpression.Laugh),
             },
             HeadpatHappy = new[] {
+                L("REDTWIN_DIALOGUE_ATTACK_STOMP_DODGE_3_2", DialogueExpression.Smug),
+                L("REDTWIN_DIALOGUE_GROW_END_7_1", DialogueExpression.Glowing),
                 L("REDTWIN_DIALOGUE_ATTACK_STOMP_DODGE_2_2", DialogueExpression.Happy),
+                L("REDTWIN_DIALOGUE_LEVELSTART_LONGDAY_REPEAT100_1_1", DialogueExpression.Glowing),
                 L("REDTWIN_DIALOGUE_CRUCIBLE_GRAB_5", DialogueExpression.Happy),
                 L("BLUETWIN_DIALOGUE_LEVELSTART_DAWN_REPEAT100_1_R", DialogueExpression.Happy),
-                L("BLUETWIN_DIALOGUE_ENDGAME_CHASE_END_RESULT_4_3_R", DialogueExpression.Smug),
                 L("REDTWIN_DIALOGUE_HOUSE_SURVIVED_NORMAL_2_1", DialogueExpression.Glowing),
-                L("REDTWIN_DIALOGUE_GROW_END_26_3", DialogueExpression.Glowing),
                 L("REDTWIN_DIALOGUE_WALKING_ACCIDENT_SURVIVE_3_2", DialogueExpression.Smug),
                 L("REDTWIN_DIALOGUE_GROW_END_7_2", DialogueExpression.Smug),
                 L("REDTWIN_DIALOGUE_ENDGAME_CHASE_START_2_1", DialogueExpression.Smug),
@@ -408,7 +417,13 @@ namespace LFPoke
                 L("REDTWIN_DIALOGUE_ENDGAME_CHASE_GOOD_RESULT_2_2", DialogueExpression.OpenSmile),
             },
             Eye = new[] {
-                L("REDTWIN_DIALOGUE_ATTACK_STOMP_TOOSMALL_1_1", DialogueExpression.Hurt),
+                L("REDTWIN_DIALOGUE_RECOIL_EXPLOSION_6", DialogueExpression.Hurt),
+                L("REDTWIN_DIALOGUE_RECOIL_EXPLOSION_8", DialogueExpression.Hurt),
+                L("REDTWIN_DIALOGUE_RECOIL_EXPLOSION_9", DialogueExpression.Hurt),
+                L("REDTWIN_DIALOGUE_RECOIL_EXPLOSION_7", DialogueExpression.Hurt),
+                L("REDTWIN_DIALOGUE_RECOIL_EXPLOSION_2", DialogueExpression.Hurt),
+                L("REDTWIN_DIALOGUE_RECOIL_EXPLOSION_3", DialogueExpression.Hurt),
+                L("REDTWIN_DIALOGUE_RECOIL_EXPLOSION_1", DialogueExpression.Hurt),
                 L("REDTWIN_DIALOGUE_STATUE_WARNING_FIRST_1_2", DialogueExpression.Angry),
                 L("REDTWIN_DIALOGUE_STATUE_WARNING_FIRST_3_1", DialogueExpression.Hurt),
                 L("REDTWIN_DIALOGUE_EXPLOSION_ATTACK_FIRST_2_2", DialogueExpression.Hurt),
@@ -433,6 +448,7 @@ namespace LFPoke
                 L("REDTWIN_DIALOGUE_ATTACK_STOMP_START_2", DialogueExpression.Smug),
                 L("BLUETWIN_DIALOGUE_LEVELSTART_GENERIC_5_R", DialogueExpression.Smug),
                 L("BLUETWIN_DIALOGUE_GROW_END_9_R", DialogueExpression.Glowing),
+                L("REDTWIN_DIALOGUE_QUESTION_KEEPUP_A_1_5", DialogueExpression.Smug),
                 L("BLUETWIN_DIALOGUE_LEVELSTART_MEADOW_1_R", DialogueExpression.Glowing),
                 L("BLUETWIN_DIALOGUE_TITLE_RANDOM_11_R", DialogueExpression.Smug),
                 L("BLUETWIN_DIALOGUE_GROW_END_27_3_R", DialogueExpression.Smug),
@@ -472,6 +488,12 @@ namespace LFPoke
         };
         private static readonly Set Blue = new Set
         {
+            Shrunk = new[] {
+                L("BLUETWIN_DIALOGUE_HOUSE_ARRIVE_1_2", DialogueExpression.Shocked),
+                L("BLUETWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_3_2", DialogueExpression.NeutralTilt),
+                L("BLUETWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_4_1", DialogueExpression.Smug),
+                L("BLUETWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_2_2", DialogueExpression.NeutralTilt),
+            },
             Feet = new[] {
                 L("BLUETWIN_DIALOGUE_GROW_START2_4", DialogueExpression.Frown),
                 L("BLUETWIN_DIALOGUE_IDLE_STARING_3", DialogueExpression.Smug),
@@ -485,7 +507,6 @@ namespace LFPoke
                     L("BLUETWIN_DIALOGUE_RECOIL_START_1", DialogueExpression.Neutral),
                     L("BLUETWIN_DIALOGUE_RECOIL_START_2", DialogueExpression.Neutral),
                     L("BLUETWIN_DIALOGUE_TITLE_RANDOM_21_4", DialogueExpression.OpenSmile),
-                    L("BLUETWIN_DIALOGUE_TITLE_RANDOM_14_4", DialogueExpression.Smug),
                     L("BLUETWIN_DIALOGUE_IDLE_STARING_7", DialogueExpression.Smug),
                 },
                 new[] {
@@ -521,6 +542,7 @@ namespace LFPoke
             Chest = new Dictionary<int, Line[]>
             {
                 [1] = new[] {
+                L("BLUETWIN_DIALOGUE_TITLE_RANDOM_15_1", DialogueExpression.NeutralTilt),
                     L("BLUETWIN_DIALOGUE_ATTACK_EARLY_MISS_4_1", DialogueExpression.EmbarrasedMax),
                     L("BLUETWIN_DIALOGUE_EXPLOSION_WARNING_FIRST_1_1", DialogueExpression.Shocked),
                     L("BLUETWIN_DIALOGUE_ENDGAME_CHASE_GREAT_RESULT_2_1", DialogueExpression.EmbarrasedMax),
@@ -552,7 +574,6 @@ namespace LFPoke
                 L("BLUETWIN_DIALOGUE_ENDGAME_CHASE_GREAT_RESULT_3_1", DialogueExpression.Happy),
                 L("BLUETWIN_DIALOGUE_ENDGAME_CHASE_PERFECT_RESULT_2_1", DialogueExpression.Happy),
                 L("BLUETWIN_DIALOGUE_QUESTION_WHYPLACE_A_1_4", DialogueExpression.Happy),
-                L("BLUETWIN_DIALOGUE_TITLE_RANDOM_21_4", DialogueExpression.OpenSmile),
                 L("BLUETWIN_DIALOGUE_WALKING_WARN_DEATH_4_2", DialogueExpression.Happy),
                 L("BLUETWIN_DIALOGUE_QUESTION_STEPPED_A_1_10", DialogueExpression.OpenSmile),
             },
@@ -573,9 +594,9 @@ namespace LFPoke
                 L("BLUETWIN_DIALOGUE_TITLE_RANDOM_18_3", DialogueExpression.Embarrased),
                 L("BLUETWIN_DIALOGUE_LEVELSTART_GENERIC_6_4", DialogueExpression.Embarrased),
                 L("BLUETWIN_DIALOGUE_TITLE_RANDOM_18_4", DialogueExpression.Embarrased),
-                L("BLUETWIN_DIALOGUE_TITLE_RANDOM_20_3", DialogueExpression.Frustrated),
             },
             Butt = new[] {
+                L("BLUETWIN_DIALOGUE_TITLE_RANDOM_21_1", DialogueExpression.NeutralTilt),
                 L("BLUETWIN_DIALOGUE_ATTACK_EARLY_MISS_4_1", DialogueExpression.Shocked),
                 L("BLUETWIN_DIALOGUE_EXPLOSION_WARNING_FIRST_1_1", DialogueExpression.Shocked),
                 L("BLUETWIN_DIALOGUE_TITLE_RANDOM_18_4", DialogueExpression.Embarrased),
