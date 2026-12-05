@@ -39,8 +39,10 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Drop | `Enabled` / `MadPokesBeforeDrop` | `true` / `3` | Keep poking while she is mad and she has had enough |
 | Drop | `Mode` | `Punish` | `Punish`: find out what she does. `Classic`: the old behaviour – she puts you down, and the game closes the second time |
 | Drop | `ShrinkSeconds` / `ShrinkAmount` / `LaunchUp` | `60` / `0.75` / `1.5` | Punish mode tuning |
+| Drop | `Gulp` | `true` | When she has had enough of you in her hand… `false` = she just puts you down |
 | Drop | `QuitGame` / `DropsBeforeQuit` / `QuitDelaySeconds` | `true` / `2` / `2.5` | Classic mode: close the game on the second drop, after a short pause |
 | Sound | `FaceSound` / `FootSound` / `ShoeSound` / `GlassesSound` / `BreastSound` / `HeadpatSound3` | `ItemNatureGrab` / `ItemMeatGrap` / `PlayerStepWalkway` / `ItemGlassGrab` / `Cauldron` / `PlayerStepGrass` | Sound per touch: a game sound type name, `Boop`, `Pat` or empty |
+| Sound | `GulpSounds` | `PlayerDeathGore, ItemMeatGrap, ItemMeatDrop, ItemDrink, PlayerDeath` | Game sounds played one after another at the end of the above; `A\|B` picks one at random, empty = silence |
 | Sound | `SlapSound` | `Slap` | Slap sound: `Slap` (built-in), a game sound type name or empty |
 | Sound | `GlassesCleanSound` / `GlassesCrackSound` | `Squeak` / `BuildingGlass` | Polishing Blue's glasses (built-in squeak) and… a very strong poke on them |
 | Debug | `LogClicks` | `false` | Log every click (hit body part, bones, distances) |

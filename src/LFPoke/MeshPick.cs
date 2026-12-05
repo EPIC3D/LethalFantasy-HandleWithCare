@@ -232,7 +232,7 @@ namespace LFPoke
                 if (eyes.Length > 0) { Vector3 sum = Vector3.zero; foreach (var e in eyes) sum += e.transform.position; eyePos = sum / eyes.Length; }
                 else { var eb = anim.GetBoneTransform(HumanBodyBones.LeftEye); if (eb != null) eyePos = eb.position; }
                 float eyeH = eyePos.HasValue ? Vector3.Dot(eyePos.Value - head.position, up) : 0f;
-                float mouthH = g.mouthTransform != null ? Vector3.Dot(g.mouthTransform.position - head.position, up) : eyeH * 0.5f;
+                float mouthH = MouthPoint(g, out var mp) ? Vector3.Dot(mp - head.position, up) : eyeH * 0.5f;
                 float faceTop = eyeH + Mathf.Max(0f, eyeH - mouthH) * 0.6f;
                 bool hair = bone != head;
                 // Hair above the eyes and skin above the forehead line: headpat.
@@ -328,6 +328,45 @@ namespace LFPoke
         }
 
         /// <summary>Eye or mouth if the face hit is close to them (sized by the distance between the eyes).</summary>
+        internal static bool LogFace;
+
+        private static readonly Dictionary<Giantess, Vector3> _mouthLocal = new Dictionary<Giantess, Vector3>();
+        private static readonly Dictionary<Giantess, Transform> _mouthBone = new Dictionary<Giantess, Transform>();
+
+        /// <summary>Her mouth: the game's mouth point, a "mouth" bone, or (Akipo has neither) a spot below her eyes.</summary>
+        internal static bool MouthPoint(Giantess g, out Vector3 p)
+        {
+            p = default;
+            if (g == null) return false;
+            if (g.mouthTransform != null) { p = g.mouthTransform.position; return true; }
+            if (!_mouthBone.TryGetValue(g, out var t))
+            {
+                t = null;
+                foreach (var c in g.GetComponentsInChildren<Transform>(true)) if (c.name.ToLowerInvariant() == "mouth") { t = c; break; }
+                _mouthBone[g] = t;
+            }
+            if (t != null) { p = t.position; return true; }
+            var eyes = g.GetComponentsInChildren<GiantessEye>();
+            var anim = g.animator;
+            var head = anim != null ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            var neck = anim != null ? anim.GetBoneTransform(HumanBodyBones.Neck) : null;
+            if (eyes.Length < 2 || head == null) return false;
+            Vector3 a = eyes[0].transform.position, b = eyes[1].transform.position;
+            Vector3 up = neck != null ? (head.position - neck.position).normalized : Vector3.up;
+            // Her face's own "up": square to the line of her eyes, so a tilted head (a hug) is followed.
+            Vector3 across = (b - a).normalized;
+            Vector3 faceUp = up - Vector3.Dot(up, across) * across;
+            if (faceUp.sqrMagnitude > 1e-6f) up = faceUp.normalized;
+            // Remember it in the head's own space while her head is still (the mouth scene tilts it back).
+            if (!_mouthLocal.TryGetValue(g, out var local) || !PokeRunner.HeadBusy)
+            {
+                local = head.InverseTransformPoint((a + b) * 0.5f - up * Vector3.Distance(a, b) * 0.6f);
+                _mouthLocal[g] = local;
+            }
+            p = head.TransformPoint(local);
+            return true;
+        }
+
         private static BodyPart FaceDetail(Giantess g, Vector3 point)
         {
             var eyes = g.GetComponentsInChildren<GiantessEye>();
@@ -341,7 +380,9 @@ namespace LFPoke
             foreach (var e in eyes)
                 if (Across(e.transform.position) < eyeSep * EyeSize)
                     return HasGlasses(g) ? BodyPart.Glasses : BodyPart.Eye;
-            if (g.mouthTransform != null && Across(g.mouthTransform.position) < eyeSep * MouthSize) return BodyPart.Mouth;
+            bool hasMouth = MouthPoint(g, out var mouthP);
+            if (LogFace) Plugin.Log.LogInfo($"[Mouth] {g.dialogue?.character} face hit: mouth {(!hasMouth ? "missing" : (Across(mouthP) / eyeSep).ToString("0.00") + " eye-widths away (zone " + MouthSize.ToString("0.00") + ")")}");
+            if (hasMouth && Across(mouthP) < eyeSep * MouthSize) return BodyPart.Mouth;
             return BodyPart.Face;
         }
 

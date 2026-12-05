@@ -17,7 +17,7 @@ namespace LFPoke
     /// Lobby fun: while a giantess holds the player in the lobby (level select) and follows the mouse,
     /// clicking her face makes her react, getting more annoyed with every poke (Warcraft 2 style).
     /// </summary>
-    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.5.0")]
+    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.6.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -93,7 +93,7 @@ namespace LFPoke
         private ConfigEntry<string> _dropMode;
         private ConfigEntry<float> _shrinkSeconds, _shrinkAmount, _launchUp;
         private ConfigEntry<string> _slapSound, _squeakSound, _crackSound;
-        private ConfigEntry<bool> _jealousy, _twinsLost, _strokePat, _eyeFlinch, _chargePoke, _heartsOn;
+        private ConfigEntry<bool> _jealousy, _twinsLost, _strokePat, _eyeFlinch, _chargePoke, _heartsOn, _hoverIcons, _mouthZoom;
         private ConfigEntry<float> _gentleSpeed;
         private ConfigEntry<float> _afkSeconds;
         private bool PunishMode => !string.Equals((_dropMode?.Value ?? "").Trim(), "Classic", StringComparison.OrdinalIgnoreCase);
@@ -105,6 +105,8 @@ namespace LFPoke
         private ConfigEntry<float> _talkChance, _talkCooldown, _touchVolume;
         private ConfigEntry<string> _pokeSound, _patSound, _boobSound, _footSound, _shoeSound, _glassSound;
         private ConfigEntry<float> _quitDelay;
+        private ConfigEntry<bool> _eatOnDrop;
+        private ConfigEntry<string> _gulpSound;
         private float _nextTalk;
         private readonly Dictionary<Giantess, int> _lastLevel = new Dictionary<Giantess, int>();
 
@@ -151,6 +153,7 @@ namespace LFPoke
             _calmPerSecond = Config.Bind("Mood", "CalmDownPerSecond", 0.3f, "Pokes forgiven per second while calming down.");
             _volume = Config.Bind("Sound", "Volume", 0.8f, "Volume of the reaction sounds (sounds/level0..level4/*.ogg|wav).");
             _debug = Config.Bind("Debug", "LogClicks", false, "Log every click with distance to the face (for tuning).");
+            MeshPick.LogFace = _debug.Value;
             _chestEnabled = Config.Bind("Chest", "Enabled", true, "Breast targets (reactions: flustered -> serious -> angry, plus jiggle).");
             _chestAnnoyance = Config.Bind("Chest", "AnnoyancePerPoke", 2f, "How much one breast poke annoys her (face poke = 1).");
             _jiggleForce = Config.Bind("Chest", "JiggleForce", 120f, "Physics push on a breast poke (game footsteps use 150-225). 0 = off.");
@@ -165,12 +168,16 @@ namespace LFPoke
             _shoeSound = Config.Bind("Sound", "ShoeSound", "PlayerStepWalkway", "Sound when you touch her shoe (the shoe blocks the tickle): PlayerStepWalkway (gravel path step), a game SoundType name, or empty.");
             _glassSound = Config.Bind("Sound", "GlassesSound", "ItemGlassGrab", "Sound when you poke her glasses (they protect her eyes): a game SoundType name or empty.");
             _quitDelay = Config.Bind("Drop", "QuitDelaySeconds", 2.5f, "Extra seconds after her last line before the game closes.");
+            _eatOnDrop = Config.Bind("Drop", "Gulp", true, "When she has had enough of you in her hand, she doesn't just put you down…");
+            _gulpSound = Config.Bind("Sound", "GulpSounds", "PlayerDeathGore, ItemMeatGrap, ItemMeatDrop, ItemDrink, PlayerDeath", "Sounds played one after another in the dark at the end of the Gulp, comma separated game SoundType names; A|B picks one of them at random. Empty = silence.");
             _touchVolume = Config.Bind("Sound", "TouchVolume", 0.6f, "Volume of the touch sound.");
             _dropEnabled = Config.Bind("Drop", "Enabled", true, "When she is mad and you keep poking, she puts you down (reloads the lobby, like the pause menu's Lobby button).");
             _dropAfter = Config.Bind("Drop", "MadPokesBeforeDrop", 3, "Pokes while she is mad before she puts you down.");
             _dropMode = Config.Bind("Drop", "Mode", "Punish", "What happens when she has had enough: Punish = she puts you down (lobby), stomps angrily and the danger effect flashes; from the second time on she also shrinks you for a while. Classic = put down, and the game closes the second time.");
             _shrinkSeconds = Config.Bind("Drop", "ShrinkSeconds", 60f, "Punish mode: how long you stay shrunk.");
             _gentleSpeed = Config.Bind("Headpat", "GentleStrokeSpeed", 0.2f, "Strokes slower than this (screen widths per second) are gentle: she gets shy and blushes.");
+            _mouthZoom = Config.Bind("Face", "MouthZoom", true, "While you hold her mouth open, the view zooms in a little.");
+            _hoverIcons = Config.Bind("Free", "CursorIcons", true, "Aiming at her: the game's pointing hand where you can poke, the open hand where you can stroke.");
             _heartsOn = Config.Bind("Headpat", "Hearts", true, "Little hearts (the game's affection heart) pop up at your hand while you stroke her and she enjoys it.");
             _chargePoke = Config.Bind("Chest", "PowerPoke", true, "Hold the mouse on her chest or butt and release: the longer you hold (up to 5 s), the stronger the poke (up to 2x the jiggle – up to 10x with the Brawny class, by its level – and 2x the annoyance; on the butt a slap). A quick click is a normal poke.");
             _eyeFlinch = Config.Bind("Face", "EyeFlinch", true, "An eye poke makes her jerk her head away from the poked side.");
@@ -400,7 +407,7 @@ namespace LFPoke
                 var head = (g.animator != null ? g.animator.GetBoneTransform(near) : null) ?? g.transform;
                 Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
                 // On her surface under your hand (or at her distance if you miss), then a little toward you.
-                Ray ray = cam.ScreenPointToRay(mouse);
+                Ray ray = ViewRay(cam, mouse);
                 float dist = MeshPick.Pick(g, ray, out var hp) ? hp.distance : Vector3.Distance(cam.transform.position, head.position) * 0.7f;
                 dist *= 0.85f;
                 Vector3 at = ray.GetPoint(dist);
@@ -422,16 +429,54 @@ namespace LFPoke
             catch { }
         }
 
+        private bool _onTarget = true;
+        private float _nextOnCheck, _offSince = -1f;
+
+        /// <summary>Is your hand (mouse / screen centre) still on the part you are stroking?</summary>
+        private bool HandOnStrokedPart()
+        {
+            try
+            {
+                var g = _strokeG; var cam = Camera.main;
+                if (g == null || cam == null) return true;
+                Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+                if (!MeshPick.Pick(g, ViewRay(cam, mouse), out var h)) return false;
+                if (_strokeFoot) return _strokeLeg ? h.part == BodyPart.Leg : h.part == BodyPart.Foot;
+                if (_strokeFace)
+                {
+                    if (h.part == BodyPart.Face || h.part == BodyPart.Mouth || h.part == BodyPart.Eye || h.part == BodyPart.Glasses) return true;
+                    string b = (h.bone ?? "").ToLowerInvariant();
+                    return b.Contains("neck") || b.Contains("head");   // under the chin
+                }
+                return h.part == BodyPart.Head;
+            }
+            catch { return true; }
+        }
+
         private Giantess _graceG;
         private float _graceUntil;
         private bool _graceFace, _graceFoot;
         private bool InGrace(Giantess g) => g != null && _graceG == g && Time.time < _graceUntil;
 
+        private bool _strokeLeg;
+        private bool _mouthOpen;
+        private Giantess _mouthG;   // the "foot" stroke is on her shin/thigh
+
+        /// <summary>A poke on her leg; on her thigh while you climb her it fills her growth bar.</summary>
+        private void LegPoke(Giantess g)
+        {
+            MarkBusy(g); WakeUp(g);
+            Poke(g, false, leg: true);
+            var pl = PlayerDriver.LocalPlayer;
+            if (_legIsThigh && pl != null && pl.footGrabbed && SetupManager.Instance != null && SetupManager.Instance.isLobby)
+                AddGrowthCharge(g);
+        }
+
         private void StartStroke(Giantess g, bool face = false, Vector3 hitPoint = default, Camera cam = null, bool foot = false, bool footLeft = false, bool footFree = true)
         {
             if (foot) { if (_footG != g || _footLeft != footLeft) { _curl = 0f; _footDir = 1f; } _footG = g; _footLeft = footLeft; _footGrounded = footFree; _footEnjoy = false; }
-            _strokeFoot = foot;
-            _strokeFace = face; _strokeMoved = false; _strokeStart = Time.time; _gentleRun = 0;
+            _strokeFoot = foot; _strokeLeg = false;
+            _strokeFace = face; _strokeMoved = false; _strokeStart = Time.time; _gentleRun = 0; _onTarget = true; _offSince = -1f; _nextOnCheck = Time.time + 0.15f;
             if (face && cam != null)
             {
                 var hd = g.animator != null ? g.animator.GetBoneTransform(HumanBodyBones.Head) : null;
@@ -443,12 +488,76 @@ namespace LFPoke
             bool resume = InGrace(g) && _graceFace == face && _graceFoot == foot;
             _graceG = null;
             _strokeG = g; _tiltG = g; _strokeFaceMotion = face; _strokeTurnTime = Time.time;
-            if (!resume) _leanBoost = 0f; else _strokeMoved = true;   // resumed: she is still leaning in / dozing
+            if (!resume) { _leanBoost = 0f; _gentleSince = -1f; } else _strokeMoved = true;   // resumed: she is still leaning in / dozing
             _strokePos = 0f; _strokeTurnPos = 0f; _strokeDir = 0f;
             _strokeMouse = Input.mousePosition;
         }
 
         /// <summary>While you hold the mouse on her head: every left/right stroke is a headpat, and her head follows a little.</summary>
+        /// <summary>Letting go of her mouth (however it happens): close it and give her face back.</summary>
+        private void EndMouth() { }   // the mouth scene now runs on its own (started by quick pokes), letting go doesn't end it
+
+        // A poke on her mouth: she gets an idea… says it, opens wide while you slowly drift in, then "just kidding".
+        private float _mouthFullAt = -1f;
+        internal static bool HeadBusy;   // her head is turned by the mouth scene: keep the remembered mouth spot
+        private int _mouthTaps;
+        private float _mouthTapAt;
+        private Giantess _mouthTapG;
+        private const int MouthTapsForJoke = 5;
+
+        private void MouthTapped(Giantess g)
+        {
+            if (_mouthOpen || _zoom > 0f || g == null) return;
+            // The first pokes get her usual reaction (a warning); keep at it and she gets an idea.
+            _mouthTaps = Time.time - _mouthTapAt < 3f && _mouthTapG == g ? _mouthTaps + 1 : 1;
+            _mouthTapAt = Time.time; _mouthTapG = g;
+            if (_mouthTaps < MouthTapsForJoke) { Poke(g, false, pokeMouth: true); return; }
+            _mouthTaps = 0;
+            var dm = DialogueManager.Instance;
+            if (g.dialogue != null && dm != null && (_talkHidden.Value || DialogueVisible(dm))
+                && MouthTeaseLines.TryGetValue(g.dialogue.character, out var tease))
+            {
+                int pick = UnityEngine.Random.Range(0, tease.Length);
+                if (tease.Length > 1 && pick == _lastTease) pick = (pick + 1 + UnityEngine.Random.Range(0, tease.Length - 1)) % tease.Length;
+                _lastTease = pick;
+                dm.InterruptCurrentDialogue();
+                dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, tease[pick].expression, tease[pick].key));
+                _nextTalk = Time.time + _talkCooldown.Value;
+                Log.LogInfo($"[Mouth] tease: {tease[pick].key}");
+            }
+            OpenMouthScene(g);
+        }
+
+        /// <summary>Fully zoomed in, her line said, a moment of suspense: time for the joke.</summary>
+        private void MouthJokeWhenReady()
+        {
+            if (!_mouthOpen || _eating) return;   // no joke this time
+            var dm = DialogueManager.Instance;
+            bool talking = dm != null && dm.IsInProgress;
+            if ((_zoom >= 1f || !_mouthZoom.Value) && !talking) { if (_mouthFullAt < 0f) _mouthFullAt = Time.time; }
+            else _mouthFullAt = -1f;
+            if ((_mouthFullAt > 0f && Time.time - _mouthFullAt > 1.2f) || Time.time - _mouthOpenedAt > 20f) MouthJoke();
+        }
+
+        /// <summary>After the joke line: back to her normal face.</summary>
+        private IEnumerator FaceAfterJoke(Giantess g)
+        {
+            yield return new WaitForSeconds(0.6f);
+            var dm = DialogueManager.Instance;
+            float until = Time.time + 10f;
+            while (dm != null && dm.IsInProgress && Time.time < until) yield return null;
+            if (g == null || _mouthOpen) yield break;
+            try { g.expressionManager.eyeOverride.ClearEvent(); g.expressionManager.mouthOverride.ClearEvent(); } catch { }
+            if (_moods.TryGetValue(g, out var m)) m.showing = false;
+        }
+
+        private void OpenMouthScene(Giantess g)
+        {
+            _mouthG = g; _mouthOpen = true; _mouthJoked = false; _mouthOpenedAt = Time.time; _mouthFullAt = -1f;
+            try { g.expressionManager.mouthOverride.ClearEvent(); g.expressionManager.mouthOverride.SetBehaviour(OpenMouthExpr(g)); } catch { }
+            try { g.expressionManager.eyeOverride.SetBehaviour(ExpressionEnum.Smug); } catch { }
+        }
+
         private void UpdateStroke()
         {
             if (_strokeG == null) return;
@@ -456,13 +565,16 @@ namespace LFPoke
             {
                 // Face: a short tap without stroking is still a poke.
                 float held = Time.time - _strokeStart;
+                EndMouth();
+                if ((_strokeFace || _strokeFoot) && !_strokeMoved) IconPoke();   // a tap / a released poke
                 if (_strokeFace && !_strokeMoved && held < 0.35f)
                 {
                     if (_tapKind == BodyPart.Eye) { Poke(_strokeG, false, pokeEye: true); StartFlinch(_strokeG, _tapPoint, Camera.main); }
-                    else if (_tapKind == BodyPart.Mouth) Poke(_strokeG, false, pokeMouth: true);
+                    else if (_tapKind == BodyPart.Mouth) MouthTapped(_strokeG);   // no annoyance: a mouth poke is always the joke
                     else if (_tapKind == BodyPart.Glasses) PlayGameSound(_glassSound.Value);
                     else Poke(_strokeG, false);
                 }
+                else if (_strokeFace && !_strokeMoved && _tapKind == BodyPart.Mouth) MouthTapped(_strokeG);
                 else if (_strokeFace && !_strokeMoved && _chargePoke.Value && (_tapKind == BodyPart.Eye || _tapKind == BodyPart.Glasses))
                 {
                     // Held still, then released: a powered poke (charge over 5 s).
@@ -484,18 +596,60 @@ namespace LFPoke
                     }
                     else PlayGameSound(_glassSound.Value, 1f + charge);
                 }
-                if (_strokeFoot && !_strokeMoved && Time.time - _strokeStart < 0.35f) Tickle(_strokeG, foot: true);
-                if (!_strokeFace && !_strokeFoot && _leanBoost >= 0.5f && Time.time >= _nextWhyStop) StartCoroutine(WhyDidYouStop(_strokeG));
+                if (_strokeFoot && !_strokeMoved && Time.time - _strokeStart < 0.35f) { if (_strokeLeg) LegPoke(_strokeG); else Tickle(_strokeG, foot: true); }
+                if (!_strokeFace && !_strokeFoot && Dozing && Time.time >= _nextWhyStop) StartCoroutine(WhyDidYouStop(_strokeG));
+                else if (!_strokeFace && !_strokeFoot && _strokeMoved && !Dozing) StartCoroutine(SadEyesAfterStop(_strokeG));
                 if (_dozeG != null && _dozeG == _strokeG) StartCoroutine(EndDozeFace(_strokeG));
                 // A caress doesn't end the moment you let go: pick it up again within 2 s and it simply goes on.
-                if (_strokeMoved) { _graceG = _strokeG; _graceUntil = Time.time + 2f; _graceFace = _strokeFace; _graceFoot = _strokeFoot; }
+                if (_strokeMoved) { _graceG = _strokeG; _graceUntil = Time.time + (Dozing ? 6f : 2f); _graceFace = _strokeFace; _graceFoot = _strokeFoot; }
                 _strokeG = null; return;
             }
+            // Still on the stroked part? Off it, strokes don't count; off for a second, it counts as letting go.
+            if (Time.time >= _nextOnCheck)
+            {
+                _nextOnCheck = Time.time + 0.15f;
+                _onTarget = _mouthOpen || HandOnStrokedPart();
+                if (_onTarget) _offSince = -1f; else if (_offSince < 0f) _offSince = Time.time;
+            }
+            if (!_onTarget && _offSince > 0f && Time.time - _offSince > 1f)
+            {
+                EndMouth();
+                if (!_strokeFace && !_strokeFoot && Dozing && Time.time >= _nextWhyStop) StartCoroutine(WhyDidYouStop(_strokeG));
+                else if (!_strokeFace && !_strokeFoot && _strokeMoved && !Dozing) StartCoroutine(SadEyesAfterStop(_strokeG));
+                if (_dozeG != null && _dozeG == _strokeG) StartCoroutine(EndDozeFace(_strokeG));
+                if (_strokeMoved) { _graceG = _strokeG; _graceUntil = Time.time + (Dozing ? 6f : 2f); _graceFace = _strokeFace; _graceFoot = _strokeFoot; }
+                _strokeG = null; _onTarget = true; _offSince = -1f;
+                return;
+            }
             float dx;
-            if (Cursor.lockState == CursorLockMode.Locked) dx = Input.GetAxis("Mouse X") * 0.02f;
-            else { dx = (Input.mousePosition.x - _strokeMouse.x) / Mathf.Max(1f, Screen.width); _strokeMouse = Input.mousePosition; }
+            // Holding still on her head while she dozes: after a while she notices and opens her eyes.
+            // A pause in a headpat (mouse held still): after a while, a knowing look (dozing or not).
+            if (!_strokeFace && !_strokeFoot && _strokeMoved && Time.time - _strokeTurnTime > 4f && !_pauseFaced)
+            {
+                _pauseFaced = true;
+                DozeFace(_strokeG, false);
+                try
+                {
+                    bool blue = _strokeG.dialogue != null && _strokeG.dialogue.character == CharacterType.BlueTwin;
+                    _strokeG.expressionManager.eyeOverride.SetEvent("smug eyes");   // all: smug
+                    if (!_moods.TryGetValue(_strokeG, out var rm)) _moods[_strokeG] = rm = new Mood();
+                    rm.showing = true; rm.clearAt = Time.time + 10f;
+                }
+                catch { }
+            }
+            float dy;
+            if (Cursor.lockState == CursorLockMode.Locked) { dx = Input.GetAxis("Mouse X") * 0.02f; dy = Input.GetAxis("Mouse Y") * 0.02f; }
+            else
+            {
+                dx = (Input.mousePosition.x - _strokeMouse.x) / Mathf.Max(1f, Screen.width);
+                dy = (Input.mousePosition.y - _strokeMouse.y) / Mathf.Max(1f, Screen.width);
+                _strokeMouse = Input.mousePosition;
+            }
+            // Legs and soles are stroked along their length too: up and down counts like left and right.
+            if (_strokeFoot && Mathf.Abs(dy) > Mathf.Abs(dx)) dx = dy;
             _strokePos = Mathf.Clamp(_strokePos + dx, -0.2f, 0.2f);
-            if (Mathf.Abs(_strokePos) > 0.01f) _strokeMoved = true;
+            // A little hand tremble doesn't count as a stroke (the mouth needs a steady hold to open).
+            if (Mathf.Abs(_strokePos) > (_strokeFace && _tapKind == BodyPart.Mouth ? 0.035f : 0.01f)) _strokeMoved = true;
             if (Mathf.Abs(dx) > 0.00003f && _moods.TryGetValue(_strokeG, out var held0) && held0.showing)
                 held0.clearAt = Mathf.Max(held0.clearAt, Time.time + 1.5f);   // still stroking, however slowly: keep her face
             if (Mathf.Abs(dx) > 0.00003f)
@@ -506,7 +660,7 @@ namespace LFPoke
                 {
                     // Turned around: a full stroke if the hand travelled far enough.
                     float travel = Mathf.Abs(_strokePos - _strokeTurnPos);
-                    if (travel > 0.03f && Time.time - _lastStrokePat > 0.3f)
+                    if (travel > 0.03f && Time.time - _lastStrokePat > 0.3f && _onTarget)
                     {
                         // Speed of this stroke (screen widths per second): slow and gentle makes her shy.
                         float took = Mathf.Max(0.05f, Time.time - _strokeTurnTime);
@@ -521,7 +675,7 @@ namespace LFPoke
                             // Slow and gentle: she enjoys it (toes stretch, the foot leans into your hand). Fast: it tickles.
                             _gentleRun = gentle ? _gentleRun + 1 : 0;
                             _footEnjoy = gentle;
-                            if (gentle) { FootEnjoy(_strokeG); HeartsAtHand(_strokeG, _footLeft ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot); } else Tickle(_strokeG, foot: true);
+                            if (gentle) { FootEnjoy(_strokeG); HeartsAtHand(_strokeG, _strokeLeg ? (_footLeft ? (_legIsThigh ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.LeftLowerLeg) : (_legIsThigh ? HumanBodyBones.RightUpperLeg : HumanBodyBones.RightLowerLeg)) : (_footLeft ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot)); } else Tickle(_strokeG, foot: true);
                             _squirm = 1f;
                         }
                         else
@@ -533,8 +687,14 @@ namespace LFPoke
                             // surprises her first; keep going like that and she slowly blushes.
                             if (_strokeFace && gentle) { if (_gentleRun >= 3) Blush(_strokeG); else Surprised(_strokeG); }
                             _leanBoost = gentle ? Mathf.Min(1f, _leanBoost + 0.5f) : Mathf.Max(0f, _leanBoost - 0.5f);
-                            // Akipo's happy mouth is wide open: while she dozes, a closed smile instead (the Twins' is fine).
-                            if (!_strokeFace && _strokeG.dialogue != null && _strokeG.dialogue.character == CharacterType.Akipo) DozeFace(_strokeG, _leanBoost >= 0.5f);
+                            // She only drifts off after ~10 s of slow, gentle stroking.
+                            if (!_strokeFace)
+                            {
+                                if (gentle) { if (_gentleSince < 0f) _gentleSince = Time.time; }
+                                else if (_gentleSince > 0f) _gentleSince = Mathf.Min(Time.time, _gentleSince + 2f);   // a quicker stroke only sets it back a little
+                            }
+                            _pauseFaced = false;
+                            if (!_strokeFace) DozeFace(_strokeG, Dozing);
                         }
                     }
                     _strokeDir = dir; _strokeTurnPos = _strokePos; _strokeTurnTime = Time.time;
@@ -544,6 +704,28 @@ namespace LFPoke
 
         private float _lean, _sideSign = 1f, _leanBoost, _leanBoostNow;
         private float _wFace, _wHug, _wHead;   // blend weights of the cuddle kinds
+        private float _topBow, _topIn, _topHoldUntil;   // extra bow while you slowly pat the very top of her head
+
+        /// <summary>How high on her head your hand is: 0 at eye level or lower, 1 well above the eyes (the crown).</summary>
+        private static float HandHighOnHead(Giantess g, Camera cam, Transform head)
+        {
+            try
+            {
+                Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+                var le = g.animator.GetBoneTransform(HumanBodyBones.LeftEye); var re = g.animator.GetBoneTransform(HumanBodyBones.RightEye);
+                Vector3 a, b;
+                if (le != null && re != null) { a = cam.WorldToScreenPoint(le.position); b = cam.WorldToScreenPoint(re.position); }
+                else
+                {
+                    var eyes = g.GetComponentsInChildren<GiantessEye>().Where(e => e != null).Select(e => cam.WorldToScreenPoint(e.transform.position)).ToList();
+                    if (eyes.Count < 2) return 0f;
+                    a = eyes[0]; b = eyes[1];
+                }
+                float eyeY = (a.y + b.y) * 0.5f, eyeDist = Mathf.Max(2f, Vector2.Distance(a, b));
+                return Mathf.Clamp01(((mouse.y - eyeY) / eyeDist - 0.8f) / 1.0f);
+            }
+            catch { return 0f; }
+        }
         private bool _strokeHug;
         private bool _strokeFaceMotion;   // the current/last cuddle was on her face
 
@@ -674,11 +856,486 @@ namespace LFPoke
         /// After the animation: while you stroke, she slowly leans her head up into your hand (offering it),
         /// with a gentle sway following your strokes; she eases back after you let go.
         /// </summary>
+        // Mouth held open: a gentle zoom (the camera's field of view narrows a little), eased in and out.
+        private float _zoom, _fovBase;
+        private Camera _fovCam;
+
+        // ...and the view turns a little toward her mouth, just for rendering (the game's camera itself is untouched).
+        private Quaternion _camSavedRot;
+        private bool _camTurned, _camHooked;
+
+        private void OnBeginCam(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera c) => OnCamPreCull(c);
+        private void OnEndCam(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera c) => OnCamPostRender(c);
+
+        // A chest poke while she holds you: your eyes wander down to her cleavage for a moment.
+        private Giantess _peekG;
+        private float _peekAt = -10f;
+        private const float PeekAngle = 0.55f, PeekAngleRed = 0.45f, PeekAngleBlue = 0.4f, PeekSwayAngle = 0.12f, TwinSwayAngle = 0.15f;
+        private bool _peekSway, _peekLeft, _swayMid;
+        private float _peekSwayAngle = 0.12f;
+        private float _swaySide = 0.5f;   // 0 right .. 1 left breast, eases over
+
+        private bool PokedBreast(Giantess g, bool left, out Vector3 p)
+        {
+            p = default;
+            try
+            {
+                var o = g?.variation?.currentOutfitVariation;
+                var c = o == null ? null : left ? o.Breast_L : o.Breast_R;
+                if (c == null) return false;
+                p = BreastPos(c); return true;
+            }
+            catch { return false; }
+        }   // share of the way the view turns toward it
+
+        // Patting Akipo's head while she holds you: look up a little, so you can see the top of her head.
+        private Giantess _patLookG;
+        private float _patLook;
+        private bool _fovActive;
+        private float _patAngle, _patAngleTarget, _patZoomW, _patZoomTarget;
+        private LevelSelectTabOutfit _outfitTab;
+        private float _outfitTabFind;
+
+        private bool OutfitMenuOpen()
+        {
+            if (_outfitTab == null && Time.time > _outfitTabFind)
+            {
+                _outfitTabFind = Time.time + 3f;
+                _outfitTab = Resources.FindObjectsOfTypeAll<LevelSelectTabOutfit>().FirstOrDefault(t => t != null && t.gameObject.scene.IsValid());
+            }
+            return _outfitTab != null && _outfitTab.gameObject.activeInHierarchy;
+        }
+
+        private void UpdatePatLook()
+        {
+            Pose p = Pose.Free;
+            bool patting = _strokeG != null && !_strokeFoot && !(_strokeFace && _tapKind == BodyPart.Mouth) && !_mouthOpen
+                           && Plugin_Active.Poses.TryGetValue(_strokeG, out p) && (p == Pose.Hold || p == Pose.Hug);
+            if (patting)
+            {
+                _patLookG = _strokeG;
+                _patZoomTarget = p == Pose.Hold && !_strokeFace ? 1f : 0f;        // headpats only; a hug: no zoom
+                // Look up: in a hug, and at Akipo in the outfit menu (her crown is cut off there).
+                _patAngleTarget = p == Pose.Hug ? 1f : IsAkipo(_strokeG) && OutfitMenuOpen() ? 0.75f : 0f;
+            }
+            else if (InGrace(_patLookG)) patting = true;   // a short pause in the stroking doesn't turn the view away
+            _patLook = Mathf.MoveTowards(_patLook, patting ? 1f : 0f, Time.deltaTime * (patting ? 0.6f : 0.5f));
+            // Changing what you touch (face/head, a menu closing…) eases over too, never jumps.
+            _patAngle = Mathf.MoveTowards(_patAngle, _patAngleTarget, Time.deltaTime * 0.5f);
+            _patZoomW = Mathf.MoveTowards(_patZoomW, _patZoomTarget, Time.deltaTime * 0.5f);
+            if (_patLook <= 0f) _patLookG = null;
+
+            // Foot massage: while you rub her sole, a glance down toward her toes.
+            bool rubbing = _strokeG != null && _strokeFoot && Plugin_Active.Poses.TryGetValue(_strokeG, out Pose fp) && fp == Pose.Massage;
+            if (rubbing) { _footLookG = _strokeG; _footLookLeft = _footLeft; }
+            _footLook = Mathf.MoveTowards(_footLook, rubbing ? 1f : 0f, Time.deltaTime * 0.5f);
+            if (_footLook <= 0f) _footLookG = null;
+            _footSide = Mathf.MoveTowards(_footSide, _footLookLeft ? 1f : 0f, Time.deltaTime * 0.7f);
+            if (_footLook > 0f)
+            {
+                var cam = Camera.main;
+                if (cam != null)
+                {
+                    Vector3 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector3(Screen.width / 2f, Screen.height / 2f) : Input.mousePosition;
+                    Vector3 d = cam.ScreenPointToRay(mouse).direction;   // the plain view: the sway follows your hand, not itself
+                    _footSwayDir = _footSwayDir.sqrMagnitude < 0.5f ? d : Vector3.Slerp(_footSwayDir, d, Time.deltaTime * 1.5f).normalized;
+                }
+            }
+            else _footSwayDir = Vector3.zero;
+            if (!Input.GetMouseButton(0) || !Input.GetMouseButton(1)) _swayMid = false;
+            float swayTo = _swayMid ? 0.5f : _peekLeft ? 1f : 0f;
+            _swaySide = PeekWeight() <= 0f ? swayTo : Mathf.MoveTowards(_swaySide, swayTo, Time.deltaTime * 0.8f);
+        }
+
+        private Giantess _footLookG;
+        private bool _footLookLeft;
+        private float _footLook, _footSide;
+        private Vector3 _footSwayDir;
+        private const float FootSwayAngle = 0.15f;
+        private const float FootLookAngle = 0.21f;
+
+        private static bool ToesPos(Giantess g, bool left, out Vector3 p)
+        {
+            p = default;
+            var anim = g?.animator; if (anim == null) return false;
+            var t = anim.GetBoneTransform(left ? HumanBodyBones.LeftToes : HumanBodyBones.RightToes) ?? anim.GetBoneTransform(left ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot);
+            if (t == null) return false;
+            p = t.position; return true;
+        }
+
+        private static bool HeadTop(Giantess g, out Vector3 p)
+        {
+            p = default;
+            var anim = g?.animator;
+            var head = anim != null ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            var neck = anim != null ? anim.GetBoneTransform(HumanBodyBones.Neck) : null;
+            var eyes = g.GetComponentsInChildren<GiantessEye>();
+            if (head == null || eyes.Length < 2) return false;
+            Vector3 up = neck != null ? (head.position - neck.position).normalized : Vector3.up;
+            p = head.position + up * Vector3.Distance(eyes[0].transform.position, eyes[1].transform.position) * 3f;
+            return true;
+        }
+
+        private void StartPeek(Giantess g)
+        {
+            if (g == null) return;
+            // In Akipo's outfit menu: no stare, just a little sway toward the poked breast.
+            bool hug = Plugin_Active.Poses.TryGetValue(g, out Pose gp) && gp == Pose.Hug;
+            _peekSway = hug || (IsAkipo(g) && OutfitMenuOpen());
+            _peekSwayAngle = hug ? 0.25f : 0.12f;
+            _peekLeft = _chargeG != null ? _chargeLeft : _pokePart == BodyPart.BreastLeft;
+            float t = Time.time - _peekAt;
+            if (_peekG == g && t >= 1.5f && t <= 4.5f) _peekAt = Time.time - 1.5f;          // already looking: just stay longer
+            else if (_peekG == g && t > 4.5f && t < 6.5f) _peekAt = Time.time - 1.5f * PeekWeight();   // on the way back: turn back from here
+            else if (!(_peekG == g && t >= 0f && t < 1.5f)) _peekAt = Time.time;
+            _peekG = g;
+        }
+
+        /// <summary>0..1: slowly in (1.5 s), a few seconds there (3 s), slowly back (2 s).</summary>
+        private float PeekWeight()
+        {
+            // Winding up another poke on her chest: the view stays down there.
+            if (_chargeG != null && _chargeG == _peekG && !_chargeButt) { float h = Time.time - _peekAt; if (h >= 1.5f && h <= 4.5f) _peekAt = Time.time - 1.5f; }
+            float t = Time.time - _peekAt;
+            if (t < 0f || t > 6.5f) return 0f;
+            float k = t < 1.5f ? t / 1.5f : t < 4.5f ? 1f : 1f - (t - 4.5f) / 2f;
+            return Mathf.SmoothStep(0f, 1f, k);
+        }
+
+        private bool Cleavage(Giantess g, out Vector3 p)
+        {
+            p = default;
+            try
+            {
+                var o = g?.variation?.currentOutfitVariation;
+                if (o == null || o.Breast_L == null || o.Breast_R == null) return false;
+                p = (BreastPos(o.Breast_L) + BreastPos(o.Breast_R)) * 0.5f;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Where the view actually looks this frame (turned toward her mouth or cleavage), if it is turned.</summary>
+        private const float HugMouthAimDown = 14f, HugMouthAimLeft = 5f;
+
+        private bool ViewTurn(Camera c, out Quaternion rot)
+        {
+            // The glances stack (so one can take over from another without a jump); the mouth zoom goes last.
+            rot = c.transform.rotation;
+            bool turned = false;
+            Vector3 eye = c.transform.position, up = c.transform.up;
+            void Toward(ref Quaternion r, Vector3 target, float w)
+            {
+                Vector3 to = target - eye;
+                if (w <= 0f || to.sqrMagnitude < 1e-6f) return;
+                r = Quaternion.Slerp(r, Quaternion.LookRotation(to.normalized, up), w);
+                turned = true;
+            }
+            float peek = PeekWeight();
+            if (peek > 0f && _peekSway) { if (PokedBreast(_peekG, true, out var bl) && PokedBreast(_peekG, false, out var br)) Toward(ref rot, Vector3.Lerp(br, bl, _swaySide), _peekSwayAngle * peek); }
+            else if (peek > 0f && Cleavage(_peekG, out var cp))
+            {
+                bool red = _peekG.dialogue != null && _peekG.dialogue.character == CharacterType.RedTwin;
+                Toward(ref rot, cp, (IsAkipo(_peekG) ? PeekAngle : red ? PeekAngleRed : PeekAngleBlue) * peek);   // the Twins: their face stays in view
+                // The Twins: and a little sway toward the breast you poked.
+                if (!IsAkipo(_peekG) && PokedBreast(_peekG, true, out var tl) && PokedBreast(_peekG, false, out var tr))
+                    Toward(ref rot, Vector3.Lerp(tr, tl, _swaySide), TwinSwayAngle * peek);
+            }
+            if (_footLook > 0f && _footLookG != null && ToesPos(_footLookG, true, out var toesL) && ToesPos(_footLookG, false, out var toesR))
+            {
+                Toward(ref rot, Vector3.Lerp(toesR, toesL, _footSide), FootLookAngle * Mathf.SmoothStep(0f, 1f, _footLook));
+                // …and a little sway after your hand, toward the toes you are rubbing.
+                if (_footSwayDir.sqrMagnitude > 0.5f) Toward(ref rot, eye + _footSwayDir, FootSwayAngle * Mathf.SmoothStep(0f, 1f, _footLook));
+            }
+            if (_patLook > 0f && _patAngle > 0f && _patLookG != null && HeadTop(_patLookG, out var top)) Toward(ref rot, top, _patAngle * Mathf.SmoothStep(0f, 1f, _patLook));
+            if (_zoom > 0f && _mouthG != null && MeshPick.MouthPoint(_mouthG, out var mouthP))
+            {
+                Toward(ref rot, mouthP, ZoomEase(_zoom));
+                // In a hug her face is tipped right over you: the aim lands too high, nudge it down.
+                if (IsAkipo(_mouthG) && Plugin_Active.Poses.TryGetValue(_mouthG, out Pose mp) && mp == Pose.Hug)
+                    rot = rot * Quaternion.AngleAxis(-HugMouthAimLeft * ZoomEase(_zoom), Vector3.up) * Quaternion.AngleAxis(HugMouthAimDown * ZoomEase(_zoom), Vector3.right);
+            }
+            return turned;
+        }
+
+        /// <summary>The mouse ray through the view as it is shown (so you can keep poking while it is turned).</summary>
+        private Ray ViewRay(Camera cam, Vector3 mouse)
+        {
+            if (cam != Camera.main || !ViewTurn(cam, out var rot)) return cam.ScreenPointToRay(mouse);
+            var saved = cam.transform.rotation;
+            cam.transform.rotation = rot;
+            var ray = cam.ScreenPointToRay(mouse);
+            cam.transform.rotation = saved;
+            return ray;
+        }
+
+        private void OnCamPreCull(Camera c)
+        {
+            if (c != Camera.main || !ViewTurn(c, out var rot)) return;
+            _camSavedRot = c.transform.rotation;
+            _camTurned = true;
+            c.transform.rotation = rot;
+        }
+
+        private void OnCamPostRender(Camera c)
+        {
+            if (c == Camera.main) RestoreKnead();
+            if (!_camTurned || c != Camera.main) return;
+            c.transform.rotation = _camSavedRot;
+            _camTurned = false;
+        }
+
+        private void ApplyMouthZoom()
+        {
+            HeadBusy = _mouthOpen || _zoom > 0f;
+            if (!_camHooked)
+            {
+                _camHooked = true;
+                // URP: the scriptable pipeline's camera events (the legacy onPreCull/onPostRender don't fire there).
+                UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCam;
+                UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCam;
+                Application.onBeforeRender += OnBeforeRenderMouth;
+            }
+            var cam = Camera.main;
+            if (cam == null) return;
+            if (_fovCam != cam) { _fovCam = cam; _fovBase = cam.fieldOfView; _zoom = 0f; }
+            float target = (_mouthOpen && _mouthZoom.Value) || _eating ? 1f : 0f;
+            float before = _zoom;
+            _zoom = Mathf.MoveTowards(_zoom, target, Time.deltaTime * (target < _zoom ? 0.6f : _eating ? 0.45f : 0.12f));   // ~8 s in (her line goes first), ~1.7 s out
+            // A little zoom too while you look at her chest, or pat Akipo's head as she holds you.
+            // (in a hug she is so close that the chest glance zooms out instead)
+            bool hugPeek = _peekG != null && Plugin_Active.Poses.TryGetValue(_peekG, out Pose pp) && pp == Pose.Hug;
+            float peekZoom = (hugPeek ? -0.20f : _peekSway ? 0f : 0.10f) * PeekWeight();
+            float extra = Mathf.Max(peekZoom, 0.10f * _patZoomW * Mathf.SmoothStep(0f, 1f, _patLook));
+            if (hugPeek && PeekWeight() > 0f) extra = peekZoom;   // a hug: wider view
+            bool active = _zoom > 0f || before > 0f || extra != 0f;
+            if (!active && !_fovActive) { _fovBase = cam.fieldOfView; return; }   // not zooming: follow the game's own FOV
+            cam.fieldOfView = Mathf.Max(2f, _fovBase * (1f - 0.90f * ZoomEase(_zoom)) * (1f - extra));   // all the way in (a few degrees: a zero FOV breaks the camera)
+            _fovActive = active;
+        }
+
+        /// <summary>Starts gently, then glides in and settles softly at the end.</summary>
+        private static float ZoomEase(float z)
+        {
+            z = Mathf.Clamp01(z);
+            float a = Mathf.SmoothStep(0f, 1f, z), b = 1f - (1f - z) * (1f - z) * (1f - z);
+            return Mathf.Lerp(a, b, z);
+        }
+
+        // Mouth held open: she turns her face to you and opens wide (the face mesh's mouth-open shape, if it has one).
+        private readonly Dictionary<Giantess, (SkinnedMeshRenderer r, int idx)[]> _mouthShapes = new Dictionary<Giantess, (SkinnedMeshRenderer, int)[]>();
+
+        // Akipo: her laugh, opened further and baring her teeth. The Twins: their "vore" mouth.
+        private static bool IsAkipo(Giantess g) => g != null && g.dialogue != null && g.dialogue.character == CharacterType.Akipo;
+        private static string OpenMouthExpr(Giantess g) => IsAkipo(g) ? "laugh mouth" : "vore mouth";
+
+        private (SkinnedMeshRenderer r, int idx)[] MouthShapes(Giantess g)
+        {
+            bool akipo = IsAkipo(g);
+            if (_mouthShapes.TryGetValue(g, out var s)) return s;
+            var list = new List<(SkinnedMeshRenderer, int)>(); var names = new List<string>();
+            foreach (var r in g.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var m = r.sharedMesh; if (m == null) continue;
+                for (int i = 0; i < m.blendShapeCount; i++)
+                {
+                    string n = m.GetBlendShapeName(i), l = n.ToLowerInvariant();
+                    if (akipo ? (l == "mouth laugh" || l == "mouth o" || l == "mouth e") : l == "mouth vore") { list.Add((r, i)); names.Add(r.name + ":" + n); }   // her "I could eat you" mouth
+                }
+            }
+            if (_debug.Value)
+            {
+                // What else can her face do? (a tongue shape or bone, for instance)
+                foreach (var r in g.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    var m = r.sharedMesh; if (m == null || m.blendShapeCount == 0) continue;
+                    var all = new List<string>(); for (int i = 0; i < m.blendShapeCount; i++) all.Add(m.GetBlendShapeName(i));
+                    Log.LogInfo($"[Mouth] shapes on {r.name}: {string.Join(", ", all)}");
+                }
+                var bones = g.GetComponentsInChildren<Transform>(true).Where(t => { var l = t.name.ToLowerInvariant(); return l.Contains("tong") || l.Contains("jaw") || l.Contains("teeth") || l.Contains("mouth"); }).Select(t => t.name);
+                Log.LogInfo($"[Mouth] mouth bones: {string.Join(", ", bones)}");
+            }
+            Log.LogInfo($"[Mouth] {g.dialogue?.character}: open shapes: {(names.Count > 0 ? string.Join(", ", names.Take(6)) : "none")}");
+            return _mouthShapes[g] = list.ToArray();
+        }
+
+        private bool _mouthShapeOn, _mouthJoked;
+        private float _mouthOpenedAt;
+        private int _lastJoke = -1;
+
+        // Before the "ah": a hint of what she is thinking about.
+        private static readonly Dictionary<CharacterType, Lines.Line[]> MouthTeaseLines = new Dictionary<CharacterType, Lines.Line[]>
+        {
+            { CharacterType.Akipo, new[] {
+                RL("AKIPO_DIALOGUE_LEVELSTART_MEADOW_5_2", DialogueExpression.Smug), RL("AKIPO_DIALOGUE_CRUCIBLE_NEARLYFULL_8", DialogueExpression.Smug),
+                RL("AKIPO_DIALOGUE_CRUCIBLE_START_6", DialogueExpression.Smug), RL("AKIPO_DIALOGUE_CRUCIBLE_HUNGRY_1", DialogueExpression.Smug) } },
+            { CharacterType.RedTwin, new[] {
+                RL("REDTWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_4_3", DialogueExpression.Smug), RL("REDTWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_4_2", DialogueExpression.Smug),
+                RL("REDTWIN_DIALOGUE_CRUCIBLE_START_2", DialogueExpression.Smug), RL("REDTWIN_DIALOGUE_CRUCIBLE_WALK_8_1", DialogueExpression.Smug) } },
+            { CharacterType.BlueTwin, new[] {
+                RL("BLUETWIN_DIALOGUE_IDLE_CRUCIBLE_HINT_3_1", DialogueExpression.Smug), RL("BLUETWIN_DIALOGUE_CRUCIBLE_START_5", DialogueExpression.Smug), RL("BLUETWIN_DIALOGUE_CRUCIBLE_HUNGRY_2_2", DialogueExpression.Smug),
+                RL("BLUETWIN_DIALOGUE_ATTACK_STOMP_START_2", DialogueExpression.Smug), RL("BLUETWIN_DIALOGUE_CRUCIBLE_STARVING_4_1", DialogueExpression.Smug) } },
+        };
+        private int _lastTease = -1;
+
+        private static readonly Dictionary<CharacterType, Lines.Line[]> MouthJokeLines = new Dictionary<CharacterType, Lines.Line[]>
+        {
+            { CharacterType.Akipo, new[] {
+                RL("AKIPO_DIALOGUE_EVENT_FMASSAGE_IDLE_17_2", DialogueExpression.Laugh), RL("AKIPO_DIALOGUE_EVENT_FMASSAGE_IDLE_19_2", DialogueExpression.Laugh),
+                RL("AKIPO_DIALOGUE_EVENT_PET_WHY_NICE_WARM_3", DialogueExpression.Laugh), RL("AKIPO_DIALOGUE_EVENT_MOMMOMENT_REWARD_2", DialogueExpression.Glowing) } },
+            { CharacterType.RedTwin, new[] {
+                RL("REDTWIN_DIALOGUE_GROW_END_28_4", DialogueExpression.Laugh), RL("REDTWIN_DIALOGUE_GREETINGS_A_2", DialogueExpression.Smug), RL("REDTWIN_DIALOGUE_GREETINGS_A_8", DialogueExpression.Smug) } },
+            { CharacterType.BlueTwin, new[] { RL("BLUETWIN_DIALOGUE_TITLE_RANDOM_19_3", DialogueExpression.Embarrased), RL("BLUETWIN_DIALOGUE_QUESTION_REVIVE_A_1_7", DialogueExpression.Smug) } },
+        };
+
+        /// <summary>She held her mouth open over you a little too long… then snaps it shut and laughs it off.</summary>
+        private void MouthJoke()
+        {
+            var g = _mouthG;
+            _mouthOpen = false; _mouthJoked = true;
+            if (g == null) return;
+            try
+            {
+                var ex = g.expressionManager;
+                ex.mouthOverride.ClearBehaviour(); ex.eyeOverride.ClearBehaviour();
+                bool blue = g.dialogue != null && g.dialogue.character == CharacterType.BlueTwin;
+                ex.eyeOverride.SetEvent(blue ? "embarrased eyes" : "laugh eyes");
+                ex.mouthOverride.SetEvent(blue ? "embarrased mouth" : "laugh mouth");
+                // The laugh face must be cleared again later: make sure she has a mood entry that does it.
+                if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
+                m.showing = true; m.clearAt = Time.time + _reactionSeconds.Value * 1.5f;
+            }
+            catch { }
+            if (g.dialogue != null && MouthJokeLines.TryGetValue(g.dialogue.character, out var lines))
+            {
+                var dm = DialogueManager.Instance;
+                if (dm != null && (_talkHidden.Value || DialogueVisible(dm)))
+                {
+                    int pick = UnityEngine.Random.Range(0, lines.Length);
+                    if (lines.Length > 1 && pick == _lastJoke) pick = (pick + 1 + UnityEngine.Random.Range(0, lines.Length - 1)) % lines.Length;
+                    _lastJoke = pick;
+                    var line = lines[pick];
+                    dm.InterruptCurrentDialogue();
+                    dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, line.expression, line.key));
+                    _nextTalk = Time.time + _talkCooldown.Value;
+                    Log.LogInfo($"[Mouth] just kidding: {line.key}");
+                    StartCoroutine(FaceAfterJoke(g));
+                }
+            }
+        }
+
+        private float _mouthK, _mouthReassert;
+        private bool _mouthLogged;
+
+        // Her open mouth: the laugh shape, opened further with the talking "O" (like mid-sentence).
+        // "E" bares the teeth a little.
+        private static float MouthWeight(string shape) => shape.EndsWith(" O") ? 40f : shape.EndsWith(" E") ? 35f : 80f;
+
+        private void SetMouthShapes()
+        {
+            if (_mouthG == null || _zoom <= 0f) return;
+            foreach (var (r, idx) in MouthShapes(_mouthG))
+            {
+                if (r == null) continue;
+                float before = r.GetBlendShapeWeight(idx);
+                r.SetBlendShapeWeight(idx, MouthWeight(r.sharedMesh.GetBlendShapeName(idx)) * _mouthK); _mouthShapeOn = true;
+                if (!_mouthLogged && _mouthK > 0.95f && _debug.Value) { _mouthLogged = true; Log.LogInfo($"[Mouth] weight was {before:0}, set {80f * _mouthK:0}, now {r.GetBlendShapeWeight(idx):0}"); }
+            }
+        }
+
+        // After every LateUpdate (the face's own animation included), just before the meshes are skinned.
+        private void OnBeforeRenderMouth() { SetMouthShapes(); ApplyKnead(); }
+
+        private void ApplyMouthOpen()
+        {
+            var g = _mouthG;
+            if (g == null)
+            {
+                // She is gone mid-scene (scene change): don't stay zoomed in or block the next mouth scene.
+                if (_mouthOpen && !_eating) { _mouthOpen = false; _mouthFullAt = -1f; }
+                return;
+            }
+            MouthJokeWhenReady();
+            if (_zoom <= 0f)
+            {
+                if (_mouthShapeOn) { foreach (var (r, idx) in MouthShapes(g)) if (r != null) r.SetBlendShapeWeight(idx, 0f); _mouthShapeOn = false; }
+                return;
+            }
+            float k = Mathf.SmoothStep(0f, 1f, _zoom);
+            try
+            {
+                _mouthK = k; SetMouthShapes();
+                // Something else (a mood clearing her face) may have taken the open mouth away: put it back.
+                if (_mouthOpen && Time.time > _mouthReassert)
+                {
+                    _mouthReassert = Time.time + 0.5f;
+                    try { g.expressionManager.mouthOverride.SetBehaviour(OpenMouthExpr(g)); g.expressionManager.eyeOverride.SetBehaviour(ExpressionEnum.Smug); } catch { }
+                }
+                // Face to you: turn her head so her face points at the camera.
+                var cam = Camera.main; var anim = g.animator;
+                var head = anim != null ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+                if (cam == null || head == null || !MeshPick.MouthPoint(g, out var mouthP)) return;
+                Vector3 neckUp = (head.position - (anim.GetBoneTransform(HumanBodyBones.Neck)?.position ?? head.position - Vector3.up)).normalized;
+                Vector3 face = Vector3.ProjectOnPlane(mouthP - head.position, neckUp);
+                Vector3 toCam = Vector3.ProjectOnPlane(cam.transform.position - head.position, neckUp);
+                if (face.sqrMagnitude < 1e-8f || toCam.sqrMagnitude < 1e-8f) return;
+                Quaternion turn = Quaternion.FromToRotation(face.normalized, toCam.normalized);
+                // Chin up, like someone about to drink (or to swallow something small…).
+                Vector3 back = Vector3.Cross((cam.transform.position - head.position).normalized, neckUp);
+                Quaternion chinUp = back.sqrMagnitude > 1e-6f ? Quaternion.AngleAxis((16f + 5f * k * k * k * k) * k, back.normalized) : Quaternion.identity;
+                head.rotation = chinUp * Quaternion.Slerp(Quaternion.identity, turn, 0.7f * k) * head.rotation;
+            }
+            catch { }
+        }
+
+        // Her heartbeat (you hear it in a hug): a chest poke makes it race for a while, anger even faster.
+        private Giantess _heartG;
+        private float _heartUntil, _heartBpm0 = -1f;
+        private bool _heartRaced;
+
+        private void RaceHeart(Giantess g, bool angry)
+        {
+            var em = g?.expressionManager;
+            if (em == null || em.heartbeatState == GiantessExpressionManager.Heartbeat.None) return;   // only where the game lets you hear it
+            if (_heartG != null && _heartG != g) CalmHeart();
+            if (_heartBpm0 < 0f) _heartBpm0 = em.flusteredHeartbeatBPM;
+            _heartG = g; _heartUntil = Time.time + 8f;
+            float bpm = angry ? _heartBpm0 * 1.35f : _heartBpm0;
+            if (em.heartbeatState != GiantessExpressionManager.Heartbeat.Flustered || !Mathf.Approximately(em.flusteredHeartbeatBPM, bpm))
+            {
+                em.flusteredHeartbeatBPM = bpm;
+                em.heartbeatState = GiantessExpressionManager.Heartbeat.Flustered;
+                _heartRaced = true;
+            }
+        }
+
+        private void CalmHeart()
+        {
+            var em = _heartG != null ? _heartG.expressionManager : null;
+            if (em != null)
+            {
+                if (_heartBpm0 > 0f) em.flusteredHeartbeatBPM = _heartBpm0;
+                if (_heartRaced && em.heartbeatState == GiantessExpressionManager.Heartbeat.Flustered) em.heartbeatState = GiantessExpressionManager.Heartbeat.Normal;
+            }
+            _heartG = null; _heartRaced = false;
+        }
+
         private void LateUpdate()
         {
+            if (_dozeG != null)
+            {
+                if (_strokeG == _dozeG || InGrace(_dozeG)) _dozeSeen = Time.time;
+                else if (Time.time - _dozeSeen > 7f) DozeFace(_dozeG, false);   // never stuck with closed eyes (e.g. after a dialogue)
+            }
+            UpdateKnead();
+            if (_heartG != null && Time.time > _heartUntil) CalmHeart();
+            EndShrinkWhenHeld();
+            UpdatePatLook();
+            ApplyMouthZoom();
+            ApplyMouthOpen();
             ApplyFlinch();
             ApplyFootStroke();
-            bool stroking = (_strokeG != null && !_strokeFoot && !(_strokeFace && _tapKind == BodyPart.Glasses) && (!_strokeFace || _strokeMoved))
+            bool stroking = (_strokeG != null && _onTarget && !_strokeFoot && !(_strokeFace && _tapKind == BodyPart.Glasses) && (!_strokeFace || _strokeMoved))
                             || (InGrace(_tiltG) && !_graceFoot);   // face: only once you actually caress
             _lean = Mathf.MoveTowards(_lean, stroking ? 1f : 0f, Time.deltaTime * (stroking ? 0.6f : 0.4f));
             float target = stroking ? -_strokePos * 20f : 0f;   // sway: at most ~4 degrees
@@ -720,13 +1377,405 @@ namespace LFPoke
                     // Headpat: she leans the top of her head toward your hand, with a slight sideways tilt.
                     float w = Mathf.SmoothStep(0f, 1f, _wHead) * k;
                     Vector3 axis = Vector3.Cross(up, toCam);
-                    Quaternion q = axis.sqrMagnitude > 1e-6f ? Quaternion.AngleAxis((14f + 7f * _leanBoostNow) * w, axis.normalized) : Quaternion.identity;
+                    // Slow pats on the very top of her head: she bows her head a little more into your hand (slow in, slow out).
+                    // Smoothed input (her bowing moves the crown on screen – no feedback wobble), scaled by how sleepy she is.
+                    float raw = stroking && !_strokeFaceMotion ? HandHighOnHead(_tiltG, cam, head) * _leanBoostNow : 0f;
+                    _topIn = Mathf.Lerp(_topIn, raw, Time.deltaTime * 1.2f);
+                    if (_topIn >= _topBow - 0.02f) _topHoldUntil = Time.time + 1f;   // leaving the crown: hold a second first
+                    float bowRate = _topIn > _topBow ? 0.35f : (Time.time < _topHoldUntil ? 0f : 0.25f);
+                    _topBow = Mathf.Lerp(_topBow, _topIn, Time.deltaTime * bowRate * 3f);
+                    float bow = 9f * Mathf.SmoothStep(0f, 1f, _topBow);
+                    Quaternion q = axis.sqrMagnitude > 1e-6f ? Quaternion.AngleAxis((14f + 7f * _leanBoostNow + bow) * w, axis.normalized) : Quaternion.identity;
                     float side = w * (7f + 7f * _leanBoostNow) * _sideSign;
                     rot = Quaternion.AngleAxis(_tilt * _wHead + side, cam.transform.forward) * q * rot;
                 }
                 head.rotation = rot * head.rotation;
             }
             catch { }
+        }
+
+        // ---- the game's own cursor icons over her: pointing hand = poke, open hand = stroke/caress
+        internal static InteractableType HoverIcon = InteractableType.None;
+        private float _nextHover;
+
+        private Vector2 _hoverMouse;
+        private Vector3 _hoverCamPos;
+        private Quaternion _hoverCamRot;
+        private float _hoverForce;
+
+        private void UpdateHoverIcon()
+        {
+            if (!_hoverIcons.Value || !_enabled.Value) { SetHoverIcon(InteractableType.None); return; }
+            bool eyeWindUp = _strokeG != null && _strokeFace && (_tapKind == BodyPart.Eye || _tapKind == BodyPart.Mouth) && !_strokeMoved;
+            if (_strokeG != null || _chargeG != null) { SetHoverIcon(_strokeG != null && !eyeWindUp ? InteractableType.Item : InteractableType.Interact); return; }
+            if (Time.time < _nextHover) return;
+            var cam = Camera.main;
+            if (cam == null || Active.Count == 0) { SetHoverIcon(InteractableType.None); return; }
+            Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+            // Only when something changed (the hand or the camera moved) – the model test is expensive.
+            bool moved = (mouse - _hoverMouse).sqrMagnitude > 4f || (cam.transform.position - _hoverCamPos).sqrMagnitude > 1e-4f
+                         || Quaternion.Angle(cam.transform.rotation, _hoverCamRot) > 0.5f;
+            if (!moved && Time.time < _hoverForce) return;
+            _nextHover = Time.time + 0.2f; _hoverForce = Time.time + 1f;
+            _hoverMouse = mouse; _hoverCamPos = cam.transform.position; _hoverCamRot = cam.transform.rotation;
+            var found = InteractableType.None;
+            _pokeCenterG = null;
+            try
+            {
+                Ray ray = ViewRay(cam, mouse);
+                // Held / posed: only the one who holds you. Free roam: only characters whose (rough) bounds the ray meets.
+                bool held = Active.Keys.Any(x => x != null && Plugin_Active.Poses.TryGetValue(x, out var ps) && ps != Pose.Free);
+                Giantess best = null; MeshPick.Hit hit = default; hit.distance = float.MaxValue;
+                foreach (var g in Active.Keys)
+                {
+                    if (g == null) continue;
+                    Plugin_Active.Poses.TryGetValue(g, out Pose gp);
+                    if (held && gp == Pose.Free) continue;
+                    if (!held && !RoughlyHit(g, ray)) continue;
+                    if (MeshPick.Pick(g, ray, out var h) && h.distance < hit.distance) { best = g; hit = h; }
+                }
+                if (best != null && hit.part != BodyPart.None)
+                {
+                    Plugin_Active.Poses.TryGetValue(best, out Pose pose);
+                    bool ok = Allowed(pose, hit.part);
+                    if (ok && pose == Pose.Free)
+                    {
+                        Vector3 feet = PlayerDriver.GetPlayerPosition(), eye = PlayerDriver.GetCameraPosition();
+                        Vector3 d = hit.point - feet;
+                        float horiz = new Vector2(d.x, d.z).magnitude;
+                        float low = Mathf.Min(feet.y, eye.y) - 0.3f, high = Mathf.Max(feet.y, eye.y) + _reach.Value;
+                        ok = horiz <= _reach.Value && hit.point.y >= low && hit.point.y <= high;
+                    }
+                    if (ok)
+                    {
+                        bool strokable = _strokePat.Value && (hit.part == BodyPart.Head || hit.part == BodyPart.Face || hit.part == BodyPart.Foot || hit.part == BodyPart.Leg
+                                                              || hit.part == BodyPart.Glasses);
+                        found = strokable ? InteractableType.Item : InteractableType.Interact;
+                        _pokeCenterG = best; _pokePart = hit.part; _pokeHit = hit.point;
+                    }
+                }
+            }
+            catch { }
+            SetHoverIcon(found);
+        }
+
+        /// <summary>Cheap pre-check: does the ray pass near her at all (her renderers' bounds, a bit enlarged)?</summary>
+        private static bool RoughlyHit(Giantess g, Ray ray)
+        {
+            try
+            {
+                foreach (var r in g.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    if (r == null || !r.enabled) continue;
+                    var b = r.bounds; b.Expand(b.size.magnitude * 0.25f);
+                    if (b.IntersectRay(ray)) return true;
+                }
+            }
+            catch { return true; }
+            return false;
+        }
+
+        // Held (the game hides its own cursor icons then): the mouse pointer itself shows the hand.
+
+        // Icon "press" animation: 1 = normal; held on her = a little smaller; a poke = a quick squeeze and back.
+        internal static float IconPress = 1f;
+        private float _iconPulse;   // > 0 while a poke squeeze plays
+        private Transform _uiPoint, _uiGrab;
+        private Vector3 _uiPointScale, _uiGrabScale;
+
+        private GameObject _uiGrabMirror;
+
+        // Poke pointer: the finger points at the centre of the breast / butt side you aim at, turning around its tip.
+        private Giantess _pokeCenterG;
+        private BodyPart _pokePart;
+        private Vector3 _pokeHit;
+
+        /// <summary>The middle of a body part the finger should point at (eyes, legs, tummy), near where you aim.</summary>
+        private bool PokeMiddle(out Vector3 mid)
+        {
+            mid = Vector3.zero;
+            var g = _pokeCenterG; var anim = g != null ? g.animator : null;
+            if (_strokeG != null && _strokeFace && _tapKind == BodyPart.Eye) { g = _strokeG; anim = g.animator; _pokePart = BodyPart.Eye; _pokeHit = _tapPoint; }
+            if (anim == null || _chargeG != null) return false;
+            Transform Bone(HumanBodyBones b) => anim.GetBoneTransform(b);
+            Vector3 Mid(HumanBodyBones a, HumanBodyBones b) { var x = Bone(a); var y = Bone(b); return x != null && y != null ? (x.position + y.position) * 0.5f : (x ?? y)?.position ?? Vector3.zero; }
+            switch (_pokePart)
+            {
+                case BodyPart.Eye:
+                {
+                    // The game's own eye objects (like the hitbox); the eye bones as a fallback.
+                    var hp = _pokeHit;
+                    var eyes = g.GetComponentsInChildren<GiantessEye>().Where(e => e != null).Select(e => e.transform.position).ToList();
+                    if (eyes.Count == 0)
+                        foreach (var b in new[] { HumanBodyBones.LeftEye, HumanBodyBones.RightEye }) { var tb = Bone(b); if (tb != null) eyes.Add(tb.position); }
+                    if (eyes.Count == 0) return false;
+                    mid = eyes.OrderBy(e => (e - hp).sqrMagnitude).First();
+                    return true;
+                }
+                case BodyPart.Leg:
+                {
+                    // The nearest leg segment (shin or thigh, left or right), its middle.
+                    var segs = new[] {
+                        Mid(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg), Mid(HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot),
+                        Mid(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg), Mid(HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot) };
+                    var hp = _pokeHit;
+                    mid = segs.Where(s => s != Vector3.zero).OrderBy(s => (s - hp).sqrMagnitude).FirstOrDefault();
+                    return mid != Vector3.zero;
+                }
+                case BodyPart.Tummy:
+                    mid = Mid(HumanBodyBones.Hips, HumanBodyBones.Spine);
+                    return mid != Vector3.zero;
+            }
+            return false;
+        }
+        private float _pokeAngle;
+        private bool _pokeTurn;
+        private Vector2 _uiPointPivot;
+        private bool _uiPivotSaved;
+
+        /// <summary>The centre of the side you aim at and of the other side (breasts or butt), for the pointer's direction.</summary>
+        private bool PokeSides(out Vector3 mine, out Vector3 other)
+        {
+            mine = other = Vector3.zero;
+            var g = _chargeG ?? _pokeCenterG;
+            if (g == null) return false;
+            var part = _chargeG != null ? (_chargeButt ? (_chargeLeft ? BodyPart.ButtLeft : BodyPart.ButtRight) : (_chargeLeft ? BodyPart.BreastLeft : BodyPart.BreastRight)) : _pokePart;
+            try
+            {
+                var outfit = g.variation?.currentOutfitVariation;
+                if (outfit == null) return false;
+                MagicaCloth2.MagicaCloth a, b;
+                if (part == BodyPart.BreastLeft || part == BodyPart.BreastRight)
+                {
+                    a = part == BodyPart.BreastLeft ? outfit.Breast_L : outfit.Breast_R;
+                    b = part == BodyPart.BreastLeft ? outfit.Breast_R : outfit.Breast_L;
+                }
+                else if (part == BodyPart.ButtLeft || part == BodyPart.ButtRight)
+                {
+                    a = (part == BodyPart.ButtLeft ? outfit.ButtPhysics_L : outfit.ButtPhysics_R)?.FirstOrDefault(x => x != null);
+                    b = (part == BodyPart.ButtLeft ? outfit.ButtPhysics_R : outfit.ButtPhysics_L)?.FirstOrDefault(x => x != null);
+                }
+                else return false;
+                if (a == null || b == null) return false;
+                mine = BreastPos(a); other = BreastPos(b);
+                return true;
+            }
+            catch { return false; }
+        }
+        private float _iconHead;   // her head's angle on screen (UI rotation: counter-clockwise; the GUI draws clockwise)
+
+        /// <summary>Her head's "up" on screen, as an angle from the screen's up (degrees, like the icon's rotation).</summary>
+        private static float HeadScreenAngle(Giantess g)
+        {
+            try
+            {
+                var cam = Camera.main; var anim = g.animator;
+                var head = anim != null ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+                var neck = anim != null ? anim.GetBoneTransform(HumanBodyBones.Neck) : null;
+                if (cam == null || head == null || neck == null) return 0f;
+                Vector3 a = cam.WorldToScreenPoint(neck.position), b = cam.WorldToScreenPoint(head.position + (head.position - neck.position));
+                Vector2 up = new Vector2(b.x - a.x, b.y - a.y);
+                if (up.sqrMagnitude < 1f) return 0f;
+                return Vector2.SignedAngle(Vector2.up, up);
+            }
+            catch { return 0f; }
+        }
+
+        private void AnimateIcon()
+        {
+            // Stroking: the hand rocks left/right with your strokes.
+            float tiltTarget = _strokeG != null && _strokeMoved ? Mathf.Clamp(-_strokePos * 200f, -30f, 30f) : 0f;
+            // ...relative to her head as you see it (head tilted or upside down = the hand follows).
+            float headTarget = _strokeG != null && !_strokeFoot ? HeadScreenAngle(_strokeG) : 0f;
+            _iconHead = Mathf.LerpAngle(_iconHead, headTarget, Time.deltaTime * 8f);
+            _iconTilt = Mathf.Lerp(_iconTilt, tiltTarget, Time.deltaTime * 8f);
+            // Poke pointer: finger toward the target centre (as seen from where your hand is).
+            float pokeTarget = 0f;
+            _pokeTurn = false;
+            var camP = Camera.main;
+            if (HoverIcon == InteractableType.Interact && camP != null && PokeSides(out var mineW, out var otherW))
+            {
+                // The finger shows the poke's push: from your hand toward the middle of the side you poke.
+                Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+                Vector3 sm = camP.WorldToScreenPoint(mineW);
+                Vector2 toMid = new Vector2(sm.x, sm.y) - mouse;
+                _pokeTurn = true;
+                if (sm.z > 0f && toMid.sqrMagnitude > 9f) pokeTarget = Vector2.SignedAngle(Vector2.up, toMid);
+                else pokeTarget = _pokeAngle;   // right on the middle: keep the last direction
+            }
+            else if (HoverIcon == InteractableType.Interact && camP != null && PokeMiddle(out var midW))
+            {
+                // Eyes, legs, tummy: toward the middle of that part.
+                Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
+                Vector3 sm = camP.WorldToScreenPoint(midW);
+                Vector2 toMid = new Vector2(sm.x, sm.y) - mouse;
+                _pokeTurn = true;
+                pokeTarget = sm.z > 0f && toMid.sqrMagnitude > 9f ? Vector2.SignedAngle(Vector2.up, toMid) : _pokeAngle;
+            }
+            _pokeAngle = Mathf.LerpAngle(_pokeAngle, pokeTarget, Time.deltaTime * 10f);
+            float target = _strokeG != null ? 0.88f : 1f;
+            // Winding up a power poke: the icon grows with the charge (up to 130 %).
+            if (_chargeG != null) target = 1f + 0.3f * Mathf.Clamp01((Time.time - _chargeStart) / 5f);
+            else if (_strokeG != null && _strokeFace && !_strokeMoved && (_tapKind == BodyPart.Eye || _tapKind == BodyPart.Glasses) && Time.time - _strokeStart > 0.35f)
+                target = 1f + 0.3f * Mathf.Clamp01((Time.time - _strokeStart) / 5f);
+            if (_iconPulse > 0f)
+            {
+                _iconPulse = Mathf.Max(0f, _iconPulse - Time.deltaTime / 0.15f);
+                target = Mathf.Lerp(target, 0.75f, _iconPulse);   // squeezed at once, springs back over 0.15 s
+                IconPress = target;
+            }
+            else IconPress = Mathf.MoveTowards(IconPress, target, Time.deltaTime * 2.5f);
+            try
+            {
+                var ui = GameUI.Instance;
+                if (ui == null) return;
+                if (_uiPoint != ui.pointingGameObject?.transform) { _uiPoint = ui.pointingGameObject?.transform; if (_uiPoint != null) _uiPointScale = _uiPoint.localScale; }
+                if (_uiGrab != ui.grabGameObject?.transform) { _uiGrab = ui.grabGameObject?.transform; if (_uiGrab != null) _uiGrabScale = _uiGrab.localScale; }
+                bool ours = HoverIcon != InteractableType.None;
+                if (_uiPoint != null) _uiPoint.localScale = _uiPointScale * (ours ? IconPress : 1f);
+                if (_uiGrab != null) _uiGrab.localScale = _uiGrabScale * (ours ? IconPress : 1f);
+                if (_uiPoint is RectTransform prt)
+                {
+                    if (!_uiPivotSaved) { _uiPointPivot = prt.pivot; _uiPivotSaved = true; }
+                    bool turn = ours && _pokeTurn;
+                    Vector2 want = turn ? new Vector2(0.98f, 0.02f) : _uiPointPivot;   // on screen the fingertip is this corner (the opposite one is the wrist)
+                    if (prt.pivot != want)
+                    {
+                        // Keep the icon where it is while moving its pivot.
+                        Vector2 d = want - prt.pivot;
+                        prt.pivot = want;
+                        prt.anchoredPosition += new Vector2(d.x * prt.rect.width * prt.localScale.x, d.y * prt.rect.height * prt.localScale.y);
+                    }
+                }
+                // On screen the game's icon points down-right (135° clockwise from up): turn it from there.
+                float pokeRot = _pokeTurn ? _pokeAngle + 135f : 0f;
+                if (_uiPoint != null) _uiPoint.localRotation = Quaternion.Euler(0f, 0f, ours ? _iconTilt + _iconHead + pokeRot : 0f);
+                if (_uiGrab != null) _uiGrab.localRotation = Quaternion.Euler(0f, 0f, ours ? _iconTilt + _iconHead : 0f);
+                // Sole caress: a mirrored second hand next to the first.
+                bool pair = ours && _strokeFoot && _strokeG != null && _uiGrab != null && _uiGrab.gameObject.activeInHierarchy;
+                if (pair && _uiGrabMirror == null)
+                {
+                    _uiGrabMirror = Instantiate(_uiGrab.gameObject, _uiGrab.parent);
+                    _uiGrabMirror.name = "LFPokeGrabMirror";
+                }
+                if (_uiGrabMirror != null)
+                {
+                    _uiGrabMirror.SetActive(pair);
+                    if (pair)
+                    {
+                        var rt = _uiGrab as RectTransform; var mt = _uiGrabMirror.transform as RectTransform;
+                        float w = rt != null ? rt.rect.width * _uiGrab.localScale.x : 40f;
+                        if (mt != null && rt != null) mt.anchoredPosition = rt.anchoredPosition - new Vector2(w * 0.85f, 0f);
+                        _uiGrabMirror.transform.localScale = new Vector3(-_uiGrab.localScale.x, _uiGrab.localScale.y, 1f);
+                        _uiGrabMirror.transform.localRotation = Quaternion.Euler(0f, 0f, -_iconTilt);
+                    }
+                }
+
+            }
+            catch { }
+        }
+
+        /// <summary>A poke: the icon squeezes quickly and springs back.</summary>
+        internal void IconPoke() => _iconPulse = 1f;
+
+        private void SetHoverIcon(InteractableType icon) => HoverIcon = icon;
+
+        // Free pointer (held / posed – the game hides its own icons then): we draw the game's hand icon ourselves.
+        private Texture2D _guiPoint, _guiGrab;
+        private bool _guiTried, _hidPointer;
+        private float _iconTilt;
+
+        private void OnGUI()
+        {
+            if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            if (_blackout > 0f) DrawClosingDark(Mathf.Clamp01(_blackout));
+            bool free = Cursor.lockState != CursorLockMode.Locked;
+            bool show = _hoverIcons.Value && free && HoverIcon != InteractableType.None;
+            if (!show)
+            {
+                if (_hidPointer) { Cursor.visible = true; _hidPointer = false; }
+                return;
+            }
+            if (!_guiTried) { _guiTried = true; _guiPoint = IconTexture(GameUI.Instance?.pointingGameObject, 64); _guiGrab = IconTexture(GameUI.Instance?.grabGameObject, 64); }
+            var tex = HoverIcon == InteractableType.Item ? _guiGrab : _guiPoint;
+            if (tex == null) { _guiTried = false; return; }
+            if (Cursor.visible) { Cursor.visible = false; _hidPointer = true; }
+            Vector2 m = Input.mousePosition; m.y = Screen.height - m.y;
+            float size = 56f * IconPress * Mathf.Max(1f, Screen.height / 1080f);
+            var prev = GUI.matrix;
+            if (_strokeFoot && _strokeG != null)
+            {
+                // Two hands on her sole, mirrored.
+                DrawIcon(tex, m + new Vector2(-size * 0.42f, 0f), size, -_iconTilt, true);
+                DrawIcon(tex, m + new Vector2(size * 0.42f, 0f), size, _iconTilt, false);
+            }
+            else if (HoverIcon == InteractableType.Interact && _pokeTurn)
+            {
+                // Fingertip at your mouse, the hand turned to point at the target.
+                var prevM = GUI.matrix;
+                GUIUtility.RotateAroundPivot(-(_pokeAngle + 135f), m);   // as drawn, the icon's finger points down-right
+                GUI.DrawTexture(new Rect(m.x - size * 0.98f, m.y - size * 0.98f, size, size), tex);   // fingertip = bottom-right corner
+                GUI.matrix = prevM;
+            }
+            else DrawIcon(tex, m, size, _iconTilt - _iconHead, false);
+            GUI.matrix = prev;
+        }
+
+        private static void DrawIcon(Texture2D tex, Vector2 at, float size, float angle, bool mirror)
+        {
+            var prev = GUI.matrix;
+            GUIUtility.RotateAroundPivot(angle, at);
+            var r = new Rect(at.x - size * 0.5f, at.y - size * 0.5f, size, size);
+            if (mirror) GUI.DrawTextureWithTexCoords(r, tex, new Rect(1f, 0f, -1f, 1f));
+            else GUI.DrawTexture(r, tex);
+            GUI.matrix = prev;
+        }
+
+        /// <summary>A readable 48px copy of the icon sprite on one of the game's cursor objects.</summary>
+        private static Texture2D IconTexture(GameObject go, int size)
+        {
+            try
+            {
+                var img = go != null ? go.GetComponentInChildren<UnityEngine.UI.Image>(true) : null;
+                var sp = img != null ? img.sprite : null;
+                if (sp == null) return null;
+                var r = sp.textureRect;
+                var rt = RenderTexture.GetTemporary(sp.texture.width, sp.texture.height, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(sp.texture, rt);
+                var prev = RenderTexture.active; RenderTexture.active = rt;
+                var full = new Texture2D((int)r.width, (int)r.height, TextureFormat.RGBA32, false);
+                full.ReadPixels(new Rect(r.x, r.y, r.width, r.height), 0, 0); full.Apply();
+                RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+                // Scale to a cursor-friendly size.
+                var outT = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                        outT.SetPixel(x, y, full.GetPixelBilinear((x + 0.5f) / size, (y + 0.5f) / size));
+                outT.Apply();
+                Destroy(full);
+                return outT;
+            }
+            catch (Exception e) { Log.LogWarning("[Cursor] " + e.Message); return null; }
+        }
+
+        // While you touch a Twin who holds you, her idle fidget waits (it would break a headpat).
+        private readonly Dictionary<Giantess, float> _busyUntil = new Dictionary<Giantess, float>();
+        private void MarkBusy(Giantess g) { if (g != null) _busyUntil[g] = Time.time + 15f; }   // her fidget waits a good while after you stop
+
+        private void HoldTwinsStill()
+        {
+            if (_strokeG != null) MarkBusy(_strokeG);
+            if (_chargeG != null) MarkBusy(_chargeG);
+            if (_kneadG != null && (_kneadW > 0f || _kneadW2 > 0f)) MarkBusy(_kneadG);
+            if (_mouthTapG != null && Time.time - _mouthTapAt < 1f) MarkBusy(_mouthTapG);
+            if (_mouthG != null && (_mouthOpen || _zoom > 0f)) MarkBusy(_mouthG);
+            foreach (var kv in _busyUntil)
+            {
+                var g = kv.Key;
+                if (g == null || Time.time > kv.Value) continue;
+                var bg = g.aiLogic?.currentBehaviour as GiantessBehaviourGrabPlayerBackground;
+                if (bg != null && bg.interruptTime < kv.Value) bg.interruptTime = kv.Value;
+            }
         }
 
         private void Update()
@@ -753,8 +1802,12 @@ namespace LFPoke
             if (_punishBy != CharacterType.None && !_punishing && Time.realtimeSinceStartup > _punishAfter) TryStartPunish();
             if (BaseScale.Count > 0) WatchRelease();
             if (LobbyClimbing && _pickupKey.Value != KeyCode.None && Input.GetKeyDown(_pickupKey.Value)) PickupNearest();
+            if (Input.GetMouseButtonDown(0) && HoverIcon == InteractableType.Interact) IconPoke();
             UpdateStroke();
             UpdateChargePoke();
+            HoldTwinsStill();
+            UpdateHoverIcon();
+            AnimateIcon();
             if (!_enabled.Value || _dropping || !Input.GetMouseButtonDown(0)) return;
             if (Active.Count == 0) { if (_debug.Value) LogDiagnostics(); return; }
 
@@ -763,7 +1816,7 @@ namespace LFPoke
             Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
 
             // Hitbox = the character's own 3D model (see MeshPick).
-            Ray ray = cam.ScreenPointToRay(mouse);
+            Ray ray = ViewRay(cam, mouse);
             Giantess best = null; MeshPick.Hit bestHit = default; bestHit.distance = float.MaxValue;
             foreach (var g in Active.Keys)
                 if (MeshPick.Pick(g, ray, out var h) && h.distance < bestHit.distance) { best = g; bestHit = h; }
@@ -784,7 +1837,6 @@ namespace LFPoke
                 if (_debug.Value) Log.LogInfo($"[Hit] free roam: {bestHit.part} horizontal {horiz:F2} height {bestHit.point.y - feet.y:F2} (reach {_reach.Value:F2}) -> {(inReach ? "ok" : "out of reach")}");
                 if (!inReach) return;
             }
-            if (bestHit.part == BodyPart.Leg && pose != Pose.Free) return;
             bool freeRoam = pose == Pose.Free;
             if (!Allowed(pose, bestHit.part))
             {
@@ -818,6 +1870,7 @@ namespace LFPoke
                 return;
             }
             ExtendShrink();
+            MarkBusy(best);
             // Under her chin / upper neck: the same caress as on her face (she lifts her chin).
             string topB = (bestHit.bone ?? "").Split(' ')[0].ToLowerInvariant();
             if (_strokePat.Value && topB.Contains("neck") && bestHit.part != BodyPart.BreastLeft && bestHit.part != BodyPart.BreastRight
@@ -854,11 +1907,13 @@ namespace LFPoke
                         string topBone = (bestHit.bone ?? "").Split(' ')[0].ToLowerInvariant();
                         _legIsThigh = topBone.Contains("thigh") || topBone.Contains("upleg") || topBone.Contains("upperleg") || topBone.Contains("thight");
                         _legInStockings = (bestHit.renderer ?? "").ToLowerInvariant().Contains("stocking");
-                        Poke(best, false, leg: true);
-                        // Lobby: climbed up to her thigh and poking it fills her growth bar.
-                        var pl = PlayerDriver.LocalPlayer;
-                        if (_legIsThigh && pl != null && pl.footGrabbed && SetupManager.Instance != null && SetupManager.Instance.isLobby)
-                            AddGrowthCharge(best);
+                        if (_strokePat.Value)
+                        {
+                            // Tap = poke; hold + stroke = massaging her leg (like her soles, without the toes).
+                            StartStroke(best, foot: true, footLeft: topBone.Contains(".l") || topBone.Contains("left") || topBone.Contains("_l"), footFree: true);
+                            _strokeLeg = true; _footNoAnim = true;
+                        }
+                        else LegPoke(best);
                     }
                     break;
                 case BodyPart.ButtLeft:
@@ -1257,6 +2312,19 @@ namespace LFPoke
                         Log.LogInfo($"[Near] {(gg != null ? gg.dialogue?.character.ToString() : "-")} layer {LayerMask.LayerToName(c.gameObject.layer)} {c.GetType().Name} {path}");
                     }
                 }
+                // The game's hand icons as PNG (to place the pointer's pivot on the fingertip).
+                try
+                {
+                    string dir = System.IO.Path.Combine(Plugin.Dir, "dump");
+                    System.IO.Directory.CreateDirectory(dir);
+                    var pt = IconTexture(GameUI.Instance?.pointingGameObject, 128);
+                    var gt = IconTexture(GameUI.Instance?.grabGameObject, 128);
+                    if (pt != null) System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "icon_pointing.png"), ImageConversion.EncodeToPNG(pt));
+                    if (gt != null) System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "icon_grab.png"), ImageConversion.EncodeToPNG(gt));
+                    var prt = GameUI.Instance?.pointingGameObject?.transform as RectTransform;
+                    Log.LogInfo($"[Icons] saved to {dir}; pointing pivot {prt?.pivot} size {prt?.rect.size}");
+                }
+                catch (Exception e) { Log.LogWarning("[Icons] " + e.Message); }
                 // Heart effects anywhere in memory (particles, materials, textures), for reuse.
                 foreach (var ps in Resources.FindObjectsOfTypeAll<ParticleSystem>())
                     if (ps != null && ps.name.ToLowerInvariant().Contains("heart"))
@@ -1743,8 +2811,8 @@ namespace LFPoke
             switch (pose)
             {
                 case Pose.Free: return true;
-                case Pose.Massage: return part == BodyPart.Foot;
-                case Pose.Lap: return part == BodyPart.BreastLeft || part == BodyPart.BreastRight || part == BodyPart.Tummy;
+                case Pose.Massage: return part == BodyPart.Foot || part == BodyPart.Leg;
+                case Pose.Lap: return part == BodyPart.BreastLeft || part == BodyPart.BreastRight || part == BodyPart.Tummy || part == BodyPart.Leg;
                 case Pose.Hug: return part == BodyPart.BreastLeft || part == BodyPart.BreastRight || part == BodyPart.Face || part == BodyPart.Eye || part == BodyPart.Mouth || part == BodyPart.Glasses || part == BodyPart.Head;
                 default: return part != BodyPart.Tummy;   // Hold: face, headpat, breasts, soles
             }
@@ -1810,6 +2878,107 @@ namespace LFPoke
         private float _chargeStart;
 
         /// <summary>Chest: released after holding = a poke with 1x..2x the jiggle (full power after ~1.5 s).</summary>
+        private bool _pressed;
+
+        // ---- kneading (hug test): both hands slowly press in and let go, left and right in turn, like a cat
+        private Giantess _kneadG;
+        private float _kneadW, _kneadT;
+        private Transform _kneadL, _kneadR;
+        private Vector3 _kneadL0, _kneadR0;
+        private bool _kneadApplied;
+
+        private float _kneadW2, _kneadHeld, _kneadFaceAt;
+        private bool _kneadUsed, _kneadWasOn;
+
+        /// <summary>Let go: her face lingers, then eases into her happy headpat face before she settles.</summary>
+        private IEnumerator AfterKnead(Giantess g)
+        {
+            if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
+            m.showing = true; m.clearAt = Time.time + 10f;
+            yield return new WaitForSeconds(4f);
+            if (g == null || _kneadW > 0f || _kneadW2 > 0f) yield break;   // kneading again
+            try { g.expressionManager.eyeOverride.SetEvent("happy eyes"); g.expressionManager.mouthOverride.SetEvent("happy mouth"); } catch { }
+            m.showing = true; m.clearAt = Time.time + _reactionSeconds.Value * 2f;
+        }   // her left breast: the right mouse button
+
+        private void UpdateKnead()
+        {
+            bool on = _pressed && _chargeG != null && Input.GetMouseButton(0);
+            // Right button held in a hug: her other breast.
+            bool on2 = false;
+            if (Input.GetMouseButton(1))
+                foreach (var kv in Plugin_Active.Poses)
+                    if (kv.Key != null && kv.Value == Pose.Hug) { on2 = true; _kneadG = kv.Key; break; }
+            _kneadW = Mathf.MoveTowards(_kneadW, on ? 1f : 0f, Time.deltaTime * (on ? 1.5f : 2f));
+            _kneadW2 = Mathf.MoveTowards(_kneadW2, on2 ? 1f : 0f, Time.deltaTime * (on2 ? 1.5f : 2f));
+            // Like a poke: the view goes to her chest and stays there while you knead.
+            if ((on || on2) && _kneadG != null) { StartPeek(_kneadG); _peekLeft = on2; _swayMid = on && on2; }   // both hands: the view settles in the middle
+            // Her face: embarrassed at first… she gets used to it and enjoys it.
+            if ((on || on2) && _kneadG != null)
+            {
+                _kneadHeld += Time.deltaTime;
+                bool used = _kneadHeld > 6f;
+                if (used != _kneadUsed || Time.time > _kneadFaceAt)
+                {
+                    _kneadUsed = used; _kneadFaceAt = Time.time + 1f;
+                    try
+                    {
+                        var em = _kneadG.expressionManager;
+                        em.eyeOverride.SetEvent(used ? "happy eyes" : "embarrased eyes");      // used to it: eyes closed in a smile (as when patted)…
+                        em.mouthOverride.SetEvent(used ? "smile mouth" : "embarrased mouth");  // …and a closed smile
+                        if (!_moods.TryGetValue(_kneadG, out var km)) _moods[_kneadG] = km = new Mood();
+                        km.showing = true; km.clearAt = Time.time + _reactionSeconds.Value * 1.5f;
+                    }
+                    catch { }
+                }
+            }
+            // (once she got used to it, she stays used to it)
+            else if (_kneadWasOn && _kneadG != null) StartCoroutine(AfterKnead(_kneadG));
+            _kneadWasOn = (on || on2) && _kneadG != null;
+            if (_kneadW > 0f || _kneadW2 > 0f) _kneadT += Time.deltaTime;
+            else { _kneadG = null; _kneadT = 0f; }
+        }
+
+        private static Transform BreastRoot(MagicaCloth2.MagicaCloth c)
+        {
+            var bones = c?.SerializeData?.rootBones;
+            if (bones != null) foreach (var b in bones) if (b != null) return b;
+            return null;
+        }
+
+        /// <summary>Just before the frame is drawn: push the breasts in (put back right after drawing, the physics never sees it).</summary>
+        private void ApplyKnead()
+        {
+            _kneadApplied = false;
+            if ((_kneadW <= 0f && _kneadW2 <= 0f) || _kneadG == null) return;
+            var cam = Camera.main; if (cam == null) return;
+            try
+            {
+                var o = _kneadG.variation?.currentOutfitVariation; if (o == null) return;
+                _kneadL = BreastRoot(o.Breast_L); _kneadR = BreastRoot(o.Breast_R);
+                if (_kneadL == null || _kneadR == null) return;
+                float depth = Vector3.Distance(_kneadL.position, _kneadR.position) * 0.18f;
+                float w = Mathf.SmoothStep(0f, 1f, _kneadW), w2 = Mathf.SmoothStep(0f, 1f, _kneadW2);
+                // ~0.8 kneads a second, the hands in turn; each press eases in and out
+                float ph = _kneadT * Mathf.PI * 2f * 0.8f;
+                float kL, kR = 0.35f + 0.65f * (0.5f + 0.5f * Mathf.Sin(ph));
+                Vector3 inDir = cam.transform.forward;
+                _kneadL0 = _kneadL.position; _kneadR0 = _kneadR.position;
+                kL = 0.35f + 0.65f * (0.5f + 0.5f * Mathf.Sin(ph + Mathf.PI));   // the other hand, in turn
+                _kneadL.position = _kneadL0 + inDir * depth * kL * w2;          // left button: her right breast, right button: her left
+                _kneadR.position = _kneadR0 + inDir * depth * kR * w;
+                _kneadApplied = true;
+            }
+            catch { }
+        }
+
+        private void RestoreKnead()
+        {
+            if (!_kneadApplied) return;
+            _kneadApplied = false;
+            try { if (_kneadL != null) _kneadL.position = _kneadL0; if (_kneadR != null) _kneadR.position = _kneadR0; } catch { }
+        }
+
         private void UpdateChargePoke()
         {
             if (_chargeG == null) return;
@@ -1821,15 +2990,21 @@ namespace LFPoke
                     : (Vector2)(Input.mousePosition - _chargeMouse);
                 _chargeMouse = Input.mousePosition;
                 _chargeDrag = _chargeDrag * Mathf.Exp(-Time.deltaTime * 6f) + d;
+                // Test (hug only): holding on her chest presses both breasts with both hands.
+                if (!_chargeButt && Plugin_Active.Poses.TryGetValue(_chargeG, out Pose hp) && hp == Pose.Hug && Time.time - _chargeStart > 0.3f)
+                {
+                    _pressed = true; _kneadG = _chargeG;   // kneading, see Knead()
+                }
                 return;
             }
+            if (_pressed) { _pressed = false; _chargeG = null; return; }   // a press, not a poke
             var g = _chargeG; _chargeG = null;
             // Aim at release: what is under your hand now (any character's chest or butt) is what you hit.
             var cam = Camera.main;
             if (cam != null)
             {
                 Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
-                Ray ray = cam.ScreenPointToRay(mouse);
+                Ray ray = ViewRay(cam, mouse);
                 Giantess hitG = null; MeshPick.Hit hit = default; hit.distance = float.MaxValue;
                 foreach (var a in Active.Keys)
                     if (a != null && MeshPick.Pick(a, ray, out var h) && h.distance < hit.distance) { hitG = a; hit = h; }
@@ -1849,6 +3024,7 @@ namespace LFPoke
             float charge = Mathf.Clamp01((Time.time - _chargeStart) / 5f);   // full power after 5 s, a smooth ramp
             float power = 1f + charge;            // annoyance: up to 2x
             float jiggle = 1f + (MaxPowerJiggle() - 1f) * charge;   // jiggle: up to 2x, with the Brawny class up to 10x
+            IconPoke();
             if (_chargeButt)
             {
                 Poke(g, true, butt: true, power: power);
@@ -1918,6 +3094,9 @@ namespace LFPoke
 
         private void Poke(Giantess g, bool chest, bool butt = false, bool leg = false, bool pokeEye = false, bool pokeMouth = false, float power = 1f)
         {
+            MarkBusy(g);   // any touch: her idle fidget waits
+            WakeUp(g);
+            if (chest && !butt) StartPeek(g);
             if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
             var ch = g.dialogue != null ? g.dialogue.character : CharacterType.None;
             m.affection = AffectionOf(ch);
@@ -1931,7 +3110,10 @@ namespace LFPoke
                 return;
             }
 
-            float gain = (pokeEye ? pers.facePerPoke * 3f : pokeMouth ? pers.facePerPoke * 1.2f : butt ? pers.buttGain : chest ? pers.chestPerPoke * (_chestAnnoyance.Value / 2f) : pers.facePerPoke) / (1f + _affPatience.Value * PatienceAffection(g.dialogue != null ? g.dialogue.character : CharacterType.None, m.affection));
+            float gain = (pokeEye ? pers.facePerPoke * 7.5f : pokeMouth ? pers.facePerPoke * 1.2f : butt ? pers.buttGain : chest ? pers.chestPerPoke * (_chestAnnoyance.Value / 2f) : pers.facePerPoke) / (1f + _affPatience.Value * PatienceAffection(g.dialogue != null ? g.dialogue.character : CharacterType.None, m.affection))
+                         * (ShrunkNow ? 2f : 1f);   // tiny pokes are hard to notice: they add up faster
+            bool motherChest = chest && !butt && IsAkipo(g) && SettingsPref.GetAffectionTitlePref(CharacterType.Akipo) == SettingsPref.AffectionTitle.Mommy;
+            if (motherChest) gain = 0f;   // her child: it only makes her blush
             gain *= Mathf.Clamp(power, 1f, 2f);   // a powered-up chest poke annoys her more
             m.annoyance = Mathf.Min(m.annoyance + gain, _levelAt[_levelAt.Length - 1] + 3f);
             int lvl = LevelOf(m.annoyance);
@@ -1941,10 +3123,11 @@ namespace LFPoke
             if (pokeEye) lvl = Mathf.Max(lvl, 2);                       // a poke in the eye is never funny
             var (eye, mouth) = Reactions[lvl];
             if (pokeEye && lvl < 4) (eye, mouth) = ("hurt eyes", "hurt mouth");
-            if (pokeMouth && lvl < 3) (eye, mouth) = pers.buttFlirty ? ("smug eyes", "smug mouth") : ("embarrased eyes", "embarrased mouth");
+            if (pokeMouth && lvl < 4) (eye, mouth) = ("smug eyes", "smug mouth");           // a mouth poke is only ever teasing
             if (butt && lvl == 1) (eye, mouth) = ("shock eyes", "shy mouth");
             if (butt && lvl == 2 && pers.buttFlirty) (eye, mouth) = ("smug eyes", "smug mouth");
             if (chest && !butt && lvl == 1 && pers.chestFace1.HasValue) (eye, mouth) = pers.chestFace1.Value;
+            if (motherChest && lvl < 4) (eye, mouth) = ("embarrased eyes", "embarrased mouth");
             if (chest && !butt && lvl == 2 && pers.chestFace2.HasValue) (eye, mouth) = pers.chestFace2.Value;
 
             var em = g.expressionManager;
@@ -1977,11 +3160,40 @@ namespace LFPoke
             Lines.Line[] set = ls == null ? null
                 : (leg && lvl < 3 && (_legIsThigh ? ls.Thigh : ls.Shin) != null) ? LegLines(ls)
                 : (pokeEye && lvl < 4 && ls.Eye != null) ? ls.Eye
-                : (pokeMouth && lvl < 3 && ls.Mouth != null) ? ls.Mouth
+                : (pokeMouth && lvl < 4 && ls.Mouth != null) ? ls.Mouth
                 : (butt && lvl < 4 && ls.Butt != null && (!pers.buttFlirty || lvl == 2)) ? ls.Butt
                 : (chest && !butt) ? (ls.Chest.TryGetValue(lvl, out var cs) ? cs : null) : ls.Face[lvl];
+            // In Akipo's hug, a chest poke gets the words of the role you chose for her.
+            if (chest && !butt && lvl < 3 && IsAkipo(g) && Plugin_Active.Poses.TryGetValue(g, out Pose hp) && hp == Pose.Hug && UnityEngine.Random.value < 0.6f)
+            {
+                var hugSet = HugChestLines(SettingsPref.GetAffectionTitlePref(CharacterType.Akipo));
+                if (hugSet != null) set = hugSet;
+            }
             Say(g, set, changed);
+            if ((chest && !butt) || lvl >= 3) RaceHeart(g, lvl >= 3);
             Log.LogInfo($"[Poke] {g.dialogue?.character} {(pokeEye ? "eye" : pokeMouth ? "mouth" : butt ? "butt" : chest ? "chest" : "face")} affection={m.affection:F2} annoyance={m.annoyance:F1} level={lvl} ({eye}/{mouth})");
+        }
+
+        private static readonly Lines.Line[] AkipoWorried = {
+            RL("AKIPO_DIALOGUE_IDLE_EXPLOSION_1", DialogueExpression.Sad), RL("AKIPO_DIALOGUE_GROW_END_40_1", DialogueExpression.Sad) };
+
+        /// <summary>Her hug's own lines for the role you chose (maiden, mother, caretaker, goddess).</summary>
+        private static Lines.Line[] HugChestLines(SettingsPref.AffectionTitle title)
+        {
+            switch (title)
+            {
+                case SettingsPref.AffectionTitle.Mommy: return new[] {
+                    RL("AKIPO_DIALOGUE_EVENT_HUG_HEARTBEAT_MOTHER_2", DialogueExpression.Smile), RL("AKIPO_DIALOGUE_EVENT_HUG_HEARTBEAT_MOTHER_3", DialogueExpression.Embarrased),
+                    RL("AKIPO_DIALOGUE_EVENT_HUG_INTRO_MOTHER_2", DialogueExpression.Embarrased) };
+                case SettingsPref.AffectionTitle.Caretaker: return new[] {
+                    RL("AKIPO_DIALOGUE_EVENT_HUG_INTRO_CARETAKER_2", DialogueExpression.Embarrased), RL("AKIPO_DIALOGUE_EVENT_HUG_INTRO_CARETAKER_3", DialogueExpression.Embarrased) };
+                case SettingsPref.AffectionTitle.Goddess: return new[] {
+                    RL("AKIPO_DIALOGUE_EVENT_HUG_INTRO_GODDESS_2", DialogueExpression.Embarrased), RL("AKIPO_DIALOGUE_EVENT_HUG_INTRO_GODDESS_3", DialogueExpression.Smug) };
+                case SettingsPref.AffectionTitle.Maiden: return new[] {
+                    RL("AKIPO_DIALOGUE_EVENT_HUG_INTRO_MAIDEN_2", DialogueExpression.Embarrased), RL("AKIPO_DIALOGUE_EVENT_HUG_INTRO_MAIDEN_3", DialogueExpression.Embarrased),
+                    RL("AKIPO_DIALOGUE_EVENT_HUG_HEARTBEAT_4", DialogueExpression.Embarrased) };
+                default: return null;
+            }
         }
 
         /// <summary>Affection as it affects patience (Blue: nothing until it is maxed out).</summary>
@@ -2011,11 +3223,13 @@ namespace LFPoke
             _lastLevel[g] = -2;
             var ls = Lines.For(g.dialogue.character);
             if (ls?.ChestLiked != null) Say(g, ls.ChestLiked, false);
+            RaceHeart(g, false);
             Log.LogInfo($"[Poke] {g.dialogue?.character} chest (liked) affection={m.affection:F2} annoyance={m.annoyance:F1}");
         }
 
         private void Tickle(Giantess g, bool foot)
         {
+            MarkBusy(g); WakeUp(g);
             if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
             var ch = g.dialogue != null ? g.dialogue.character : CharacterType.None;
             m.affection = AffectionOf(ch);
@@ -2282,7 +3496,13 @@ namespace LFPoke
                 StartCoroutine(Punish(g.dialogue != null ? g.dialogue.character : CharacterType.None, _drops >= _quitAfter.Value));
                 yield break;
             }
-            if (quit)
+            if (_eatOnDrop.Value)
+            {
+                yield return new WaitForSeconds(2.5f);
+                yield return Gulp(g);
+                if (quit) yield return new WaitForSeconds(_quitDelay.Value);
+            }
+            else if (quit)
             {
                 // Her angry line first, then a short pause before the game closes.
                 yield return new WaitForSeconds(3.5f + _quitDelay.Value);
@@ -2295,10 +3515,101 @@ namespace LFPoke
             if (PunishMode)
             {
                 _punishBy = g.dialogue != null ? g.dialogue.character : CharacterType.None;
-                _punishShrink = _drops >= _quitAfter.Value;
+                _punishShrink = _drops >= _quitAfter.Value && !_eatOnDrop.Value;   // eaten is punishment enough: shrinking is for free roam
                 _punishAfter = Time.realtimeSinceStartup + 1f;
             }
             if (SceneLoader.Instance != null) SceneLoader.Instance.LoadScene(0);
+        }
+
+        // ---------------------------------------------------------------- gulp: she has had enough of you in her hand
+
+        private bool _eating;
+        private float _blackout;
+        private bool _blackHold;
+        private Texture2D _black;
+
+        private Texture2D _vignette;
+
+        private static Texture2D MakeBlack()
+        {
+            var t = new Texture2D(1, 1); t.SetPixel(0, 0, Color.black); t.Apply(); return t;
+        }
+
+        /// <summary>A black ring with a soft clear hole in the middle.</summary>
+        private static Texture2D MakeVignette()
+        {
+            const int n = 256;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n - 0.5f, dy = (y + 0.5f) / n - 0.5f;
+                    float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.22f, 0.5f, Mathf.Sqrt(dx * dx + dy * dy)));
+                    px[y * n + x] = new Color32(0, 0, 0, (byte)(a * 255));
+                }
+            t.SetPixels32(px); t.Apply();
+            return t;
+        }
+
+        /// <summary>0: nothing; the corners darken first, the dark closes in, 1: all black.</summary>
+        private void DrawClosingDark(float p)
+        {
+            _black ??= MakeBlack(); _vignette ??= MakeVignette();
+            float w = Screen.width, h = Screen.height;
+            float size = Mathf.Sqrt(w * w + h * h) * Mathf.Lerp(2.4f, 0f, p);
+            // Whole pixels, and the black outside overlaps the ring a little: no seams.
+            float x0 = Mathf.Round((w - size) / 2f), y0 = Mathf.Round((h - size) / 2f), sz = Mathf.Round(size);
+            var rc = new Rect(x0, y0, sz, sz);
+            if (sz > 1f) GUI.DrawTexture(rc, _vignette);
+            const float o = 3f;
+            if (rc.yMin > 0f) GUI.DrawTexture(new Rect(0, 0, w, rc.yMin + o), _black);
+            if (rc.yMax < h) GUI.DrawTexture(new Rect(0, rc.yMax - o, w, h - rc.yMax + o), _black);
+            if (rc.xMin > 0f) GUI.DrawTexture(new Rect(0, 0, rc.xMin + o, h), _black);
+            if (rc.xMax < w) GUI.DrawTexture(new Rect(rc.xMax - o, 0, w - rc.xMax + o, h), _black);
+            if (p >= 0.999f) GUI.DrawTexture(new Rect(0, 0, w, h), _black);
+        }
+
+        /// <summary>Her mouth opens, you are pulled in… and everything goes dark. The lobby comes after.</summary>
+        private IEnumerator Gulp(Giantess g)
+        {
+            if (g == null) yield break;
+            Log.LogInfo($"[Drop] {g.dialogue?.character}: gulp");
+            _eating = true;
+            OpenMouthScene(g);
+            try { g.expressionManager.eyeOverride.SetEvent("vore eyes"); } catch { }
+            float until = Time.time + 6f;
+            // Near the end of the pull the corners start to darken…
+            while (_zoom < 0.97f && Time.time < until) { _blackout = Mathf.Max(_blackout, 0.45f * Mathf.InverseLerp(0.55f, 0.97f, _zoom)); yield return null; }
+            _blackHold = true;
+            // …and the dark closes in.
+            while (_blackout < 1f) { _blackout = Mathf.MoveTowards(_blackout, 1f, Time.deltaTime * 0.4f); yield return null; }
+            // In the dark: crunch, chew, swallow… and the end.
+            foreach (var step in (_gulpSound.Value ?? "").Split(','))
+            {
+                var pick = step.Split('|').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+                if (pick.Length == 0) continue;
+                PlayGameSound(pick[UnityEngine.Random.Range(0, pick.Length)], 1.5f);
+                yield return new WaitForSeconds(0.8f);
+            }
+            yield return new WaitForSeconds(1f);     // a moment in the dark…
+            // Behind the dark: put everything back.
+            _eating = false; _mouthOpen = false; _zoom = 0f; _mouthFullAt = -1f;
+            try { g.expressionManager.mouthOverride.ClearBehaviour(); g.expressionManager.eyeOverride.ClearBehaviour(); g.expressionManager.eyeOverride.ClearEvent(); g.expressionManager.mouthOverride.ClearEvent(); } catch { }
+            var cam = Camera.main; if (cam != null && _fovActive) cam.fieldOfView = _fovBase;
+            StartCoroutine(LiftBlackout());
+        }
+
+        /// <summary>The dark lifts once you are back in the lobby (or after a while, whatever happens).</summary>
+        private IEnumerator LiftBlackout()
+        {
+            float give = Time.realtimeSinceStartup + 20f;
+            yield return new WaitForSecondsRealtime(1f);
+            while (Time.realtimeSinceStartup < give && (SceneLoader.InSceneTransition || SetupManager.Instance == null || !SetupManager.Instance.isLobby || PlayerDriver.LocalPlayer == null))
+                yield return null;
+            yield return new WaitForSecondsRealtime(0.5f);
+            _blackHold = false;
+            while (_blackout > 0f) { _blackout = Mathf.MoveTowards(_blackout, 0f, Time.unscaledDeltaTime * 0.8f); yield return null; }
         }
 
         // ---------------------------------------------------------------- punishment (instead of closing the game)
@@ -2323,12 +3634,13 @@ namespace LFPoke
         {
             _punishing = true;
             var player = PlayerDriver.LocalPlayer;
+            bool climbing = IsClimbing();
             Giantess g = FindObjectsOfType<Giantess>().FirstOrDefault(x => x.dialogue != null && x.dialogue.character == who);
             Log.LogInfo($"[Punish] {who}: stomp{(shrink ? " + shrink" : "")}");
             if (g != null)
             {
                 try { g.expressionManager.eyeOverride.SetEvent("mad eyes"); g.expressionManager.mouthOverride.SetEvent("mad mouth"); } catch { }
-                if (CanAnimate(g)) StartCoroutine(TeaseStomp(g));   // Akipo: her angry stomp
+                if (CanAnimate(g) && !climbing && !_shrunk) StartCoroutine(TeaseStomp(g));   // Akipo: her angry stomp (not at a tiny one or one on her leg: a flick does it)
             }
             StartCoroutine(DangerFlash(player, shrink ? 3f : 2f));
             // Red announces her punishment; after Blue's, Red remarks on it.
@@ -2339,7 +3651,7 @@ namespace LFPoke
                 var redG = FindObjectsOfType<Giantess>().FirstOrDefault(x => x.dialogue != null && x.dialogue.character == CharacterType.RedTwin);
                 if (redG != null && UnityEngine.Random.value < 0.5f) StartCoroutine(SayAfterDelay(redG, RL("REDTWIN_DIALOGUE_ATTACK_EARLY_MISS_3_F", DialogueExpression.Smug), 3f));
             }
-            if (shrink && player != null && !_shrunk)
+            if (shrink && player != null && !_shrunk && !climbing)
             {
                 StartCoroutine(ShrinkPlayer(player));
                 // Someone else notices how small you are now (not the one who shrank you).
@@ -2352,7 +3664,7 @@ namespace LFPoke
                     StartCoroutine(SayAfter(o2, lsO.Shrunk[UnityEngine.Random.Range(0, lsO.Shrunk.Length)]));
                 }
             }
-            else if (shrink && player != null && _shrunk && _launchUp.Value > 0f)
+            else if (player != null && _launchUp.Value > 0f && ((shrink && _shrunk) || climbing))
             {
                 // Already tiny: she sends you flying (the game's own knock-back stun), and you stay tiny longer.
                 ExtendShrink();
@@ -2367,6 +3679,13 @@ namespace LFPoke
                     Log.LogInfo("[Punish] already tiny: sent flying");
                     StartCoroutine(FlyingComment(who));
                     if (who == CharacterType.RedTwin && g != null) StartCoroutine(RedSentYouFlying(g));
+                    // Akipo as your mother or caretaker: she worries when the Twins throw you around.
+                    var title = SettingsPref.GetAffectionTitlePref(CharacterType.Akipo);
+                    if (who != CharacterType.Akipo && (title == SettingsPref.AffectionTitle.Mommy || title == SettingsPref.AffectionTitle.Caretaker))
+                    {
+                        var ak = FindObjectsOfType<Giantess>().FirstOrDefault(x => x.dialogue != null && x.dialogue.character == CharacterType.Akipo);
+                        if (ak != null) StartCoroutine(SayAfterDelay(ak, AkipoWorried[UnityEngine.Random.Range(0, AkipoWorried.Length)], 2.5f));
+                    }
                 }
                 catch (Exception e) { Log.LogWarning("[Punish] launch: " + e.Message); }
             }
@@ -2452,6 +3771,18 @@ namespace LFPoke
             float dur = Mathf.Max(60f, _shrinkSeconds.Value);
             float left = b.duration - b.elapsed;
             if (left > 1.2f && left < dur) b.duration = b.elapsed + dur;   // not while already growing back
+        }
+
+        /// <summary>Picked up while tiny: you grow back to your size (the shrink's own grow-back).</summary>
+        private void EndShrinkWhenHeld()
+        {
+            var b = _shrinkBuff;
+            if (b == null || !_shrunk) return;
+            bool held = false;
+            foreach (var kv in Plugin_Active.Poses) if (kv.Key != null && kv.Value != Pose.Free) { held = true; break; }
+            if (!held) return;
+            float left = b.duration - b.elapsed;
+            if (left > 1.2f) { b.duration = b.elapsed + 1.2f; Log.LogInfo("[Punish] picked up: growing back"); }
         }
 
         private IEnumerator ShrinkPlayer(PlayerDriver player)
@@ -2729,8 +4060,9 @@ namespace LFPoke
         private IEnumerator WhyDidYouStop(Giantess g)
         {
             if (g == null || g.dialogue == null) yield break;
-            yield return new WaitForSeconds(2f + UnityEngine.Random.Range(0.5f, 1.2f));
-            if (g == null || _strokeG != null) yield break;   // you went on
+            float asked = Time.time;
+            yield return new WaitForSeconds(6.3f + UnityEngine.Random.Range(0.3f, 1.2f));   // she dozes on a while before she notices
+            if (g == null || _strokeG != null || _wokenAt > asked) yield break;   // you went on (or poked her awake)
             _nextWhyStop = Time.time + 45f;
             var ex = g.expressionManager;
             try { ex.eyeOverride.SetBehaviour(ExpressionEnum.Sad); ex.mouthOverride.SetBehaviour(ExpressionEnum.Sad); _sadG = g; } catch { }
@@ -2752,8 +4084,46 @@ namespace LFPoke
 
         private IEnumerator EndDozeFace(Giantess g)
         {
-            yield return new WaitForSeconds(2.1f);
-            if (g != null && _strokeG != g && _dozeG == g) DozeFace(g, false);
+            yield return new WaitForSeconds(6f);
+            if (g != null && _strokeG != g && _dozeG == g)
+            {
+                DozeFace(g, false);
+                // she wakes to find you stopped: sad eyes
+                try
+                {
+                    g.expressionManager.eyeOverride.SetEvent("sad eyes");
+                    if (!_moods.TryGetValue(g, out var sm)) _moods[g] = sm = new Mood();
+                    sm.showing = true; sm.clearAt = Time.time + _reactionSeconds.Value * 2f;
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>Poked (or tickled) while she dozes: she is wide awake at once.</summary>
+        /// <summary>You stopped patting (she wasn't asleep): a moment later, sad eyes.</summary>
+        private IEnumerator SadEyesAfterStop(Giantess g)
+        {
+            yield return new WaitForSeconds(2.2f);
+            if (g == null || _strokeG == g || InGrace(g)) yield break;   // you went on
+            try
+            {
+                g.expressionManager.eyeOverride.SetEvent("sad eyes");
+                if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
+                m.showing = true; m.clearAt = Time.time + _reactionSeconds.Value * 2f;
+            }
+            catch { }
+        }
+
+        private float _wokenAt = -1f, _dozeSeen, _gentleSince = -1f;
+        private bool _pauseFaced;
+        private bool Dozing => _leanBoost >= 0.5f && _gentleSince > 0f && Time.time - _gentleSince >= 5f;
+
+        private void WakeUp(Giantess g)
+        {
+            if (g == null || _dozeG != g) return;
+            DozeFace(g, false);
+            _leanBoost = 0f; _wokenAt = Time.time; _gentleSince = -1f;
+            if (_graceG == g) _graceG = null;
         }
 
         /// <summary>Dozing under slow headpats: eyes closed and a closed, content smile (not the open happy mouth).</summary>
@@ -2763,14 +4133,15 @@ namespace LFPoke
             try
             {
                 var ex = g.expressionManager;
+                bool akipo = IsAkipo(g);
                 if (dozing)
                 {
-                    ex.eyeOverride.SetEvent("happy eyes");
-                    ex.mouthOverride.ClearEvent();
-                    ex.mouthOverride.SetBehaviour(ExpressionEnum.MouthSmile);
+                    // Eyes stay closed while she dozes (a behaviour: a pause in the stroking doesn't open them).
+                    ex.eyeOverride.SetBehaviour("happy eyes");
+                    if (akipo) { ex.mouthOverride.ClearEvent(); ex.mouthOverride.SetBehaviour(ExpressionEnum.MouthSmile); }   // her happy mouth is wide open
                     _dozeG = g;
                 }
-                else if (_dozeG == g) { ex.mouthOverride.ClearBehaviour(); _dozeG = null; }
+                else if (_dozeG == g) { ex.eyeOverride.ClearBehaviour(); if (akipo) ex.mouthOverride.ClearBehaviour(); _dozeG = null; }
             }
             catch { }
         }
@@ -2942,6 +4313,13 @@ namespace LFPoke
                 __result = Localization.CreateButtonPromptText(key, "GAMEPLAY_FOOT_GRAB") + "\n" + Localization.CreateButtonHoldPromptText(key, "GAMEPLAY_CALL");
             }
             catch { }
+        }
+
+        /// <summary>Show the game's pointing / open-hand cursor while you aim at a spot of her you can poke / stroke.</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(InteractionDriver), nameof(InteractionDriver.GetInteractableType))]
+        private static void HoverCursor(ref InteractableType __result)
+        {
+            if (__result == InteractableType.None && PokeRunner.HoverIcon != InteractableType.None) __result = PokeRunner.HoverIcon;
         }
 
         [HarmonyPostfix, HarmonyPatch(typeof(GrabFoot), nameof(GrabFoot.CanMainInteract))]

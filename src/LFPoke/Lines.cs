@@ -259,11 +259,9 @@ namespace LFPoke
                 L("AKIPO_DIALOGUE_FOOTGRAB_GRAB_BAREFOOT_1", DialogueExpression.Hurt),
             },
             Mouth = new[] {
-                L("AKIPO_DIALOGUE_EVENT_FMASSAGE_INTRO_K_1", DialogueExpression.Embarrased),
-                L("AKIPO_DIALOGUE_EVENT_LAP_SIZE_MOTHER_1", DialogueExpression.Shocked),
-                L("AKIPO_DIALOGUE_EVENT_LAP_RAMBLE_77", DialogueExpression.Shocked),
-                L("AKIPO_DIALOGUE_IDLE_STARING_8", DialogueExpression.Glowing),
-                L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_Q_P", DialogueExpression.Embarrased),
+                L("AKIPO_DIALOGUE_HOUSE_START_REPEAT_1_2", DialogueExpression.Smug),
+                L("AKIPO_DIALOGUE_HOUSE_START_REPEAT_3_1", DialogueExpression.Smug),
+                L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_Q_P", DialogueExpression.Smug),
             },
             Drop = new[] {
                 L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_11", DialogueExpression.Sad),
@@ -430,7 +428,7 @@ namespace LFPoke
                 L("REDTWIN_DIALOGUE_STATUE_WARNING_FIRST_2_1", DialogueExpression.Angry),
             },
             Mouth = new[] {
-                L("REDTWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_1_2", DialogueExpression.Glowing),
+                L("REDTWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_1_2", DialogueExpression.Smug),
                 L("REDTWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_4_3", DialogueExpression.Smug),
                 L("REDTWIN_DIALOGUE_HOUSE_ARRIVE_2_3", DialogueExpression.Smug),
                 L("TWIN_INTRO_DIALOGUE_FOLLOW_1_R", DialogueExpression.Smug),
@@ -590,10 +588,9 @@ namespace LFPoke
                 L("BLUETWIN_DIALOGUE_ENDGAME_TERRIBLE_RESULT_1_1", DialogueExpression.Frustrated),
             },
             Mouth = new[] {
-                L("BLUETWIN_DIALOGUE_TITLE_RANDOM_19_3", DialogueExpression.Embarrased),
-                L("BLUETWIN_DIALOGUE_TITLE_RANDOM_18_3", DialogueExpression.Embarrased),
-                L("BLUETWIN_DIALOGUE_LEVELSTART_GENERIC_6_4", DialogueExpression.Embarrased),
-                L("BLUETWIN_DIALOGUE_TITLE_RANDOM_18_4", DialogueExpression.Embarrased),
+                L("BLUETWIN_DIALOGUE_HOUSE_START_2_2", DialogueExpression.Smug),
+                L("BLUETWIN_DIALOGUE_ENDGAME_CHASE_START_5_1", DialogueExpression.Smug),
+                L("BLUETWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_4_2", DialogueExpression.Smug),
             },
             Butt = new[] {
                 L("BLUETWIN_DIALOGUE_TITLE_RANDOM_21_1", DialogueExpression.NeutralTilt),

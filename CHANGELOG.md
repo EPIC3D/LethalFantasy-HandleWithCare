@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.6.0 – closer
+
+Tested against LethalFantasy beta 1.0.3.
+
+**Touch**
+
+- Keep teasing her lips and see how far she takes it.
+- The camera follows your hand: it glances where you poke her chest, looks up
+  while you pat her in the hug, and towards her toes during the foot massage.
+- Her hug has a few new things to find – with both hands.
+- Slow headpats can make her doze off. She notices when you stop.
+- Legs and soles can be stroked up and down too.
+- Eye pokes really annoy her now.
+- In the hug she answers to what you are to her (the game's affection title),
+  and her heart races when you poke her chest.
+
+**Lobby**
+
+- While you are tiny or climbing her, your pokes add up faster – and she
+  flicks you away instead of the usual answer.
+- The Twins can get rough with you; Akipo may have something to say about it.
+
+**Punishment**
+
+- When she has had enough of you in her hand, she may not just put you down
+  (`[Drop] Gulp`).
+- Being picked up brings you back to your normal size.
+
+**Fixes**
+
+- The Twins wait a while after you touch them before they fidget again.
+- Faces and the camera no longer get stuck after some interrupted scenes.
+
 ## 0.5.0 – cuddles
 
 Tested against LethalFantasy beta 1.0.3.
