@@ -28,7 +28,7 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Crouch | `Enabled` / `FootPokesPerCrouch` / `StaySeconds` | `true` / `5` / `10` | One of Akipo's reactions to sole pokes in free roam |
 | Stomp | `Enabled` / `AtLevel` | `true` / `3` | Another one, from this mood on |
 | Growth | `Enabled` | `true` | Some things are better found out by yourself. |
-| Growth | `ThighPokesPerGrowth` / `MaxMeters` / `ShrinkDelaySeconds` / `DestroyWhenGrown` | `18` / `0` / `3` / `true` | …and these belong to it (`MaxMeters` `0` = the game's own size setting) |
+| Growth | `ThighPokesPerGrowth` / `MaxMeters` / `ShrinkDelaySeconds` / `DestroyWhenGrown` | `10` / `0` / `3` / `true` | …and these belong to it (`MaxMeters` `0` = the game's own size setting) |
 | Personality | `AffectionPatience` | `1.0` | How much affection increases patience, `0` = ignore affection |
 | Personality | `FondAffection` | `0.8` | Affection (0..1) from which Red enjoys chest pokes |
 | Personality | `AffectionOverrideAkipo/Red/Blue` | `-1` | Test value for affection (0..1), `-1` = the game's real value |

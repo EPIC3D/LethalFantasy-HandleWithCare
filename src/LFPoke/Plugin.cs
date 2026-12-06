@@ -17,7 +17,7 @@ namespace LFPoke
     /// Lobby fun: while a giantess holds the player in the lobby (level select) and follows the mouse,
     /// clicking her face makes her react, getting more annoyed with every poke (Warcraft 2 style).
     /// </summary>
-    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.6.0")]
+    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.6.1")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -208,7 +208,7 @@ namespace LFPoke
             LobbyClimbing = _lobbyClimb.Value;
             _holdSeconds = Config.Bind("Free", "HoldToPickupSeconds", 1f, "Lobby, aiming at her foot: tap \"E\" to climb, hold it this long to be picked up.");
             _growEnabled = Config.Bind("Growth", "Enabled", true, "Akipo, Foot Climber perk only: climb her leg in the lobby and poke her thigh to fill her growth bar; when it is full she grows a stage with the game's own growth animation.");
-            _patsPerGrowth = Config.Bind("Growth", "ThighPokesPerGrowth", 18, "Pokes on her thigh while climbing her (lobby) needed for one growth stage.");
+            _patsPerGrowth = Config.Bind("Growth", "ThighPokesPerGrowth", 10, "Gentle strokes on her thigh while climbing her (lobby) needed for one growth stage.");
             _growStep = Config.Bind("Growth", "StageMultiplier", 1.3f, "Lobby: size multiplier of one growth stage (1.3 = +30%).");
             _destroyWhenGrown = Config.Bind("Growth", "DestroyWhenGrown", true, "While she is grown (Foot Climber perk only), her body has the game's normal strength: houses and other destructibles she touches break (the lobby resets them on reload). Off = the lobby's soft body, nothing breaks.").Value;
             _shrinkDelay = Config.Bind("Growth", "ShrinkDelaySeconds", 3f, "After you let go of her (jump off / release) while she is grown, she shrinks back to her lobby size after this many seconds.");
@@ -466,10 +466,7 @@ namespace LFPoke
         private void LegPoke(Giantess g)
         {
             MarkBusy(g); WakeUp(g);
-            Poke(g, false, leg: true);
-            var pl = PlayerDriver.LocalPlayer;
-            if (_legIsThigh && pl != null && pl.footGrabbed && SetupManager.Instance != null && SetupManager.Instance.isLobby)
-                AddGrowthCharge(g);
+            Poke(g, false, leg: true);   // (only gentle strokes on her thigh make her grow)
         }
 
         private void StartStroke(Giantess g, bool face = false, Vector3 hitPoint = default, Camera cam = null, bool foot = false, bool footLeft = false, bool footFree = true)
@@ -509,6 +506,7 @@ namespace LFPoke
         {
             if (_mouthOpen || _zoom > 0f || g == null) return;
             // The first pokes get her usual reaction (a warning); keep at it and she gets an idea.
+            if (!HeldBy(g)) { Poke(g, false, pokeMouth: true); return; }   // free roam: no mouth scene (it's for when she holds you)
             _mouthTaps = Time.time - _mouthTapAt < 3f && _mouthTapG == g ? _mouthTaps + 1 : 1;
             _mouthTapAt = Time.time; _mouthTapG = g;
             if (_mouthTaps < MouthTapsForJoke) { Poke(g, false, pokeMouth: true); return; }
@@ -675,6 +673,8 @@ namespace LFPoke
                             // Slow and gentle: she enjoys it (toes stretch, the foot leans into your hand). Fast: it tickles.
                             _gentleRun = gentle ? _gentleRun + 1 : 0;
                             _footEnjoy = gentle;
+                            if (gentle && _strokeLeg && _legIsThigh && IsClimbing() && SetupManager.Instance != null && SetupManager.Instance.isLobby)
+                                AddGrowthCharge(_strokeG);   // she enjoys it while you climb her thigh…
                             if (gentle) { FootEnjoy(_strokeG); HeartsAtHand(_strokeG, _strokeLeg ? (_footLeft ? (_legIsThigh ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.LeftLowerLeg) : (_legIsThigh ? HumanBodyBones.RightUpperLeg : HumanBodyBones.RightLowerLeg)) : (_footLeft ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot)); } else Tickle(_strokeG, foot: true);
                             _squirm = 1f;
                         }
@@ -976,9 +976,12 @@ namespace LFPoke
             return true;
         }
 
+        /// <summary>She holds you (any pose but free roam): the camera tricks are only for then.</summary>
+        private static bool HeldBy(Giantess g) => g != null && Plugin_Active.Poses.TryGetValue(g, out Pose p) && p != Pose.Free;
+
         private void StartPeek(Giantess g)
         {
-            if (g == null) return;
+            if (!HeldBy(g)) return;
             // In Akipo's outfit menu: no stare, just a little sway toward the poked breast.
             bool hug = Plugin_Active.Poses.TryGetValue(g, out Pose gp) && gp == Pose.Hug;
             _peekSway = hug || (IsAkipo(g) && OutfitMenuOpen());
@@ -998,6 +1001,7 @@ namespace LFPoke
             if (_chargeG != null && _chargeG == _peekG && !_chargeButt) { float h = Time.time - _peekAt; if (h >= 1.5f && h <= 4.5f) _peekAt = Time.time - 1.5f; }
             float t = Time.time - _peekAt;
             if (t < 0f || t > 6.5f) return 0f;
+            if (!HeldBy(_peekG)) { _peekAt = -100f; return 0f; }   // she put you down: no more glance
             float k = t < 1.5f ? t / 1.5f : t < 4.5f ? 1f : 1f - (t - 4.5f) / 2f;
             return Mathf.SmoothStep(0f, 1f, k);
         }
@@ -1254,6 +1258,12 @@ namespace LFPoke
                 // She is gone mid-scene (scene change): don't stay zoomed in or block the next mouth scene.
                 if (_mouthOpen && !_eating) { _mouthOpen = false; _mouthFullAt = -1f; }
                 return;
+            }
+            if (_mouthOpen && !_eating && !HeldBy(g))
+            {
+                // She put you down mid-scene: close her mouth quietly, the camera eases back.
+                _mouthOpen = false; _mouthFullAt = -1f;
+                try { g.expressionManager.mouthOverride.ClearBehaviour(); g.expressionManager.eyeOverride.ClearBehaviour(); } catch { }
             }
             MouthJokeWhenReady();
             if (_zoom <= 0f)

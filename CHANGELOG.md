@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 – fixes
+
+Tested against LethalFantasy beta 1.0.3.
+
+- The camera tricks (chest glance, the lips scene's zoom) stay where they
+  belong: only while she holds you, no longer in free roam.
+- The hidden lobby feature works again – it just wants a gentler touch now.
+
 ## 0.6.0 – closer
 
 Tested against LethalFantasy beta 1.0.3.
