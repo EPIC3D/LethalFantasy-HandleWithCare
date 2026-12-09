@@ -4,39 +4,41 @@
 
 Tested against LethalFantasy beta 1.0.3.
 
+All of this applies to Akipo and both Twins, each in her own way.
+
 **Your hands (free roam)**
 
-- Walk up to her and your own 3D hands reach out: stroking, rubbing and
-  massaging her legs, arms, tummy, back and head.
-- Left and right click are your left and right hand: on her chest and butt you
+- Walk up to one of them and your own 3D hands reach out: stroking, rubbing and
+  massaging legs, arms, tummy, back and head.
+- Left and right click are your left and right hand: on the chest and butt you
   poke with your fists, taking turns. Hold both buttons for a massage.
 - Wind up a poke for an open-palm slap.
-- Her soft skin gives way under your palms, and bare skin pales and flushes
-  where you press it (stockings and socks cover it).
-- Climbing her, one hand holds on while the other one works.
+- Soft skin gives way under your palms, and bare skin pales and flushes where
+  you press it (stockings and socks cover it).
+- Climbing one of them, one hand holds on while the other one works.
 - Don't like it? `[Hands] Hands3D` brings back the classic 2D hand icon,
   `[Hands] SkinDent` turns the dent off.
 
-**Her**
+**Akipo and the Twins**
 
-- Her chest and butt are off limits in free roam – stroking them annoys her
-  like a poke would. Arms, tummy and back are fine… up to a point (Blue).
-- Eye pokes hurt first, for everyone; then she stays cross for a long while,
+- Chest and butt are off limits in free roam – stroking them annoys them like
+  a poke would. Arms, tummy and back are fine… up to a point (Blue).
+- Eye pokes hurt first, for everyone; then they stay cross for a long while,
   and the poked eye keeps blinking.
-- Glasses follow her outfit: Red can wear them too, Blue can take hers off.
-  A knock on them just makes her blink.
+- Glasses follow the outfit: Red can wear them too, Blue can take hers off.
+  A knock on them just makes them blink.
 - Red is still a flirt, but no longer endlessly patient – and she warns you
   before she gets serious.
-- Her mouth scene got a little more… atmospheric. And the first time she has
-  had enough of you, she may give you one more chance.
+- The mouth scene got a little more… atmospheric. And the first time one of
+  them has had enough of you, she may give you one more chance.
 
 **Fixes**
 
-- Shrunk and climbing: the hands reach her again, and climbing hops are scaled
-  to your size.
-- Taps on her eyes, glasses and lips work right after stroking her face.
-- Faster: her meshes, eyes and the characters in a scene are looked up once,
-  not every frame, and are refreshed when her outfit changes.
+- Shrunk and climbing: the hands reach again, and climbing hops are scaled to
+  your size.
+- Taps on eyes, glasses and lips work right after stroking a face.
+- Faster: meshes, eyes and the characters in a scene are looked up once, not
+  every frame, and are refreshed when an outfit changes.
 
 ## 0.6.1 – fixes
 
