@@ -20,6 +20,8 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Headpat | `Hearts` | `true` | Little hearts at your hand while she enjoys it |
 | Face | `EyeFlinch` | `true` | An eye poke makes her jerk her head away |
 | Chest | `PowerPoke` | `true` | Hold the mouse on her chest or butt and release: the longer, the stronger (up to 2x, more with the Brawny class) |
+| Hands | `Hands3D` | `true` | Free roam: your own 3D hands reach out and touch her (strokes, massage, fist pokes); `false` = only the classic 2D hand icon |
+| Hands | `SkinDent` | `true` | Her soft skin gives way under your 3D hands; `false` = no dent |
 | Feet | `Enabled` | `true` | Tickling soles and tummy |
 | Free | `Enabled` / `Reach` | `true` / `0.75` | Touching in free roam, and your arm's reach |
 | Free | `LobbyClimbing` / `HoldToPickupSeconds` | `true` / `1` | Some perks matter in the lobby too. Off = the lobby as the game has it |
@@ -43,8 +45,9 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Drop | `QuitGame` / `DropsBeforeQuit` / `QuitDelaySeconds` | `true` / `2` / `2.5` | Classic mode: close the game on the second drop, after a short pause |
 | Sound | `FaceSound` / `FootSound` / `ShoeSound` / `GlassesSound` / `BreastSound` / `HeadpatSound3` | `ItemNatureGrab` / `ItemMeatGrap` / `PlayerStepWalkway` / `ItemGlassGrab` / `Cauldron` / `PlayerStepGrass` | Sound per touch: a game sound type name, `Boop`, `Pat` or empty |
 | Sound | `GulpSounds` | `PlayerDeathGore, ItemMeatGrap, ItemMeatDrop, ItemDrink, PlayerDeath` | Game sounds played one after another at the end of the above; `A\|B` picks one at random, empty = silence |
+| Sound | `SpitSounds` | `ItemDrink, ItemMeatDrop` | …and the sounds of a lighter version of it |
 | Sound | `SlapSound` | `Slap` | Slap sound: `Slap` (built-in), a game sound type name or empty |
-| Sound | `GlassesCleanSound` / `GlassesCrackSound` | `Squeak` / `BuildingGlass` | Polishing Blue's glasses (built-in squeak) and… a very strong poke on them |
+| Sound | `GlassesCleanSound` / `GlassesCrackSound` | `Squeak` / `BuildingGlass` | Polishing her glasses (built-in squeak) and… a very strong poke on them |
 | Debug | `LogClicks` | `false` | Log every click (hit body part, bones, distances) |
 
 ## Custom sounds

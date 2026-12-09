@@ -4,7 +4,7 @@ using UnityEngine;
 namespace LFPoke
 {
     /// <summary>What part of the character a click hit.</summary>
-    internal enum BodyPart { None, Face, Head, BreastLeft, BreastRight, Foot, Tummy, ButtLeft, ButtRight, Leg, Eye, Mouth, Glasses }
+    internal enum BodyPart { None, Face, Head, BreastLeft, BreastRight, Foot, Tummy, ButtLeft, ButtRight, Leg, Eye, Mouth, Glasses, Arm }
 
     /// <summary>
     /// Uses the character's own 3D model as the hitbox: on a click the skinned meshes are baked in
@@ -23,7 +23,54 @@ namespace LFPoke
         }
 
         private static readonly List<Vector3> _verts = new List<Vector3>();
-        private static readonly List<BoneWeight> _weights = new List<BoneWeight>();
+
+        // Mesh data read once per mesh (it never changes): vertices, bind poses, weights, triangles.
+        private sealed class MeshData { public Vector3[] local; public Matrix4x4[] bind; public BoneWeight[] w; public int[][] tris; public bool readable; }
+        private static readonly Dictionary<Mesh, MeshData> _meshData = new Dictionary<Mesh, MeshData>();
+        private static readonly Dictionary<SkinnedMeshRenderer, Transform[]> _bonesOf = new Dictionary<SkinnedMeshRenderer, Transform[]>();
+        private static readonly Dictionary<Giantess, SkinnedMeshRenderer[]> _smrsOf = new Dictionary<Giantess, SkinnedMeshRenderer[]>();
+        private static Matrix4x4[] _mats = new Matrix4x4[0];
+
+        private static MeshData DataOf(Mesh mesh)
+        {
+            if (_meshData.TryGetValue(mesh, out var d)) return d;
+            d = new MeshData { readable = mesh.isReadable };
+            if (d.readable)
+            {
+                d.local = mesh.vertices; d.bind = mesh.bindposes; d.w = mesh.boneWeights;
+                d.tris = new int[mesh.subMeshCount][];
+                for (int sub = 0; sub < mesh.subMeshCount; sub++) d.tris[sub] = mesh.GetTriangles(sub);
+            }
+            _meshData[mesh] = d;
+            return d;
+        }
+
+        private static Transform[] BonesOf(SkinnedMeshRenderer smr)
+        {
+            if (!_bonesOf.TryGetValue(smr, out var b) || b == null) _bonesOf[smr] = b = smr.bones;
+            return b;
+        }
+
+        /// <summary>All her skinned meshes (inactive ones too: outfit changes switch them on and off), found once.</summary>
+        internal static SkinnedMeshRenderer[] SkinnedOf(Giantess g)
+        {
+            if (!_smrsOf.TryGetValue(g, out var a) || System.Array.Exists(a, r => r == null))
+                _smrsOf[g] = a = g.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            return a;
+        }
+
+        /// <summary>Triangles of the mesh's sub-mesh (cached; the dented copy has the same ones as its source).</summary>
+        private static int[] TrisOf(SkinnedMeshRenderer smr, int sub) => DataOf(Dent3D.Source(smr.sharedMesh)).tris[sub];
+
+        /// <summary>Her outfit changed: meshes, bones and eyes are looked up again.</summary>
+        internal static void ForgetOutfit()
+        {
+            _smrsOf.Clear(); _bonesOf.Clear(); _eyesOf.Clear(); _eyesAt.Clear(); _mouthBone.Clear();
+            // meshes of a scene that is gone (Unity's == null on destroyed objects): drop their cached data
+            var dead = new List<Mesh>();
+            foreach (var m in _meshData.Keys) if (m == null) dead.Add(m);
+            foreach (var m in dead) _meshData.Remove(m);
+        }
 
         internal static string LastDiag = "";
         internal static float BreastShare = 0.3f;   // breast bones must move the spot at least this much
@@ -43,9 +90,11 @@ namespace LFPoke
             hit.distance = float.MaxValue;
             if (g == null) return false;
             var anim = g.animator;
-            foreach (var smr in g.GetComponentsInChildren<SkinnedMeshRenderer>())
+            bool glassesOn = HasGlasses(g);
+            foreach (var smr in SkinnedOf(g))
             {
                 if (smr == null || !smr.enabled || !smr.gameObject.activeInHierarchy || smr.sharedMesh == null) continue;
+                if (!glassesOn && smr.name.IndexOf("glasses", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;   // taken off in her outfit: not there
                 nSmr++;
                 bool inBounds = smr.bounds.IntersectRay(ray);   // diagnostics only: bounds can be stale
                 if (inBounds) nBounds++;
@@ -57,7 +106,7 @@ namespace LFPoke
                 var mesh = smr.sharedMesh;
                 for (int sub = 0; sub < mesh.subMeshCount; sub++)
                 {
-                    var tris = mesh.GetTriangles(sub);
+                    var tris = TrisOf(smr, sub);
                     for (int i = 0; i < tris.Length; i += 3)
                     {
                         nTris++;
@@ -112,31 +161,73 @@ namespace LFPoke
             return hit.distance < float.MaxValue;
         }
 
-        private static readonly List<Vector3> _local = new List<Vector3>();
-        private static readonly List<Matrix4x4> _bind = new List<Matrix4x4>();
+        /// <summary>
+        /// Several rays against her skinned meshes with one skinning pass (the costly part): hits[i] for rays[i].
+        /// Only skinned meshes; the body part is classified as in Pick.
+        /// </summary>
+        internal static void PickMany(Giantess g, Ray[] rays, Hit[] hits, bool[] ok)
+        {
+            for (int r = 0; r < rays.Length; r++) { hits[r] = default; hits[r].distance = float.MaxValue; ok[r] = false; }
+            if (g == null) return;
+            var anim = g.animator;
+            bool glassesOn = HasGlasses(g);
+            foreach (var smr in SkinnedOf(g))
+            {
+                if (smr == null || !smr.enabled || !smr.gameObject.activeInHierarchy || smr.sharedMesh == null) continue;
+                if (!glassesOn && smr.name.IndexOf("glasses", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;   // taken off in her outfit: not there
+                bool any = false;
+                foreach (var ray in rays) if (smr.bounds.IntersectRay(ray)) { any = true; break; }
+                if (!any) continue;
+                if (!SkinToWorld(smr, _verts)) continue;
+                var mesh = smr.sharedMesh;
+                for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                {
+                    var tris = TrisOf(smr, sub);
+                    for (int i = 0; i < tris.Length; i += 3)
+                    {
+                        Vector3 a = _verts[tris[i]], b = _verts[tris[i + 1]], c = _verts[tris[i + 2]];
+                        for (int r = 0; r < rays.Length; r++)
+                        {
+                            if (!RayTriangle(rays[r], a, b, c, out float t) || t >= hits[r].distance) continue;
+                            hits[r].distance = t;
+                            hits[r].point = rays[r].GetPoint(t);
+                            hits[r].normal = FacingNormal(rays[r], a, b, c);
+                            hits[r].renderer = smr.name;
+                            var w = BoneWeightsOf(smr, tris[i], tris[i + 1], tris[i + 2]);
+                            var bone = Dominant(w);
+                            hits[r].bone = null;
+                            hits[r].part = smr.name.ToLowerInvariant().Contains("glasses") ? BodyPart.Glasses : BreastFrom(g, w);
+                            if (hits[r].part == BodyPart.None) hits[r].part = ButtFrom(g, w);
+                            if (hits[r].part == BodyPart.None) hits[r].part = Classify(g, anim, bone, hits[r].point);
+                            ok[r] = true;
+                        }
+                    }
+                }
+            }
+        }
+
 
         /// <summary>Linear blend skinning of the mesh's rest pose with the current bone transforms.</summary>
-        private static bool SkinToWorld(SkinnedMeshRenderer smr, List<Vector3> world)
+        internal static bool SkinToWorld(SkinnedMeshRenderer smr, List<Vector3> world)
         {
-            var mesh = smr.sharedMesh;
-            if (!mesh.isReadable) return false;
-            var bones = smr.bones;
-            mesh.GetVertices(_local);
-            mesh.GetBindposes(_bind);
-            mesh.GetBoneWeights(_weights);
+            var d = DataOf(Dent3D.Source(smr.sharedMesh));   // under a dent: the undented skin
+            if (!d.readable) return false;
+            var bones = BonesOf(smr);
+            var local = d.local; var wts = d.w;
             world.Clear();
-            if (_weights.Count != _local.Count || bones.Length == 0 || _bind.Count != bones.Length)
+            if (wts.Length != local.Length || bones.Length == 0 || d.bind.Length != bones.Length)
             {
                 var m = smr.transform.localToWorldMatrix;   // not skinned: plain transform
-                foreach (var v in _local) world.Add(m.MultiplyPoint3x4(v));
+                foreach (var v in local) world.Add(m.MultiplyPoint3x4(v));
                 return true;
             }
-            var mats = new Matrix4x4[bones.Length];
+            if (_mats.Length < bones.Length) _mats = new Matrix4x4[bones.Length];
+            var mats = _mats;
             for (int i = 0; i < bones.Length; i++)
-                mats[i] = bones[i] != null ? bones[i].localToWorldMatrix * _bind[i] : Matrix4x4.identity;
-            for (int i = 0; i < _local.Count; i++)
+                mats[i] = bones[i] != null ? bones[i].localToWorldMatrix * d.bind[i] : Matrix4x4.identity;
+            for (int i = 0; i < local.Length; i++)
             {
-                var w = _weights[i]; var v = _local[i];
+                var w = wts[i]; var v = local[i];
                 Vector3 p = mats[w.boneIndex0].MultiplyPoint3x4(v) * w.weight0;
                 if (w.weight1 > 0f) p += mats[w.boneIndex1].MultiplyPoint3x4(v) * w.weight1;
                 if (w.weight2 > 0f) p += mats[w.boneIndex2].MultiplyPoint3x4(v) * w.weight2;
@@ -149,13 +240,14 @@ namespace LFPoke
         private static Dictionary<Transform, float> BoneWeightsOf(SkinnedMeshRenderer smr, int v0, int v1, int v2)
         {
             var result = new Dictionary<Transform, float>();
-            smr.sharedMesh.GetBoneWeights(_weights);
-            var bones = smr.bones;
-            if (_weights.Count == 0) { if (smr.rootBone != null) result[smr.rootBone] = 1f; return result; }
+            var dd = DataOf(Dent3D.Source(smr.sharedMesh));
+            var wts = dd.readable ? dd.w : new BoneWeight[0];
+            var bones = BonesOf(smr);
+            if (wts.Length == 0) { if (smr.rootBone != null) result[smr.rootBone] = 1f; return result; }
             var sum = new Dictionary<int, float>();
             foreach (int v in new[] { v0, v1, v2 })
             {
-                var w = _weights[v];
+                var w = wts[v];
                 Add(sum, w.boneIndex0, w.weight0); Add(sum, w.boneIndex1, w.weight1);
                 Add(sum, w.boneIndex2, w.weight2); Add(sum, w.boneIndex3, w.weight3);
             }
@@ -228,7 +320,7 @@ namespace LFPoke
                 // Eye level: the game's eye objects (or eye bones); the forehead goes up to about
                 // the same distance again above the eyes as the mouth is below them.
                 Vector3? eyePos = null;
-                var eyes = g.GetComponentsInChildren<GiantessEye>();
+                var eyes = Eyes(g);
                 if (eyes.Length > 0) { Vector3 sum = Vector3.zero; foreach (var e in eyes) sum += e.transform.position; eyePos = sum / eyes.Length; }
                 else { var eb = anim.GetBoneTransform(HumanBodyBones.LeftEye); if (eb != null) eyePos = eb.position; }
                 float eyeH = eyePos.HasValue ? Vector3.Dot(eyePos.Value - head.position, up) : 0f;
@@ -260,6 +352,15 @@ namespace LFPoke
             string bn = bone.name.ToLowerInvariant();
             if (bn.Contains("leg") || bn.Contains("thigh") || bn.Contains("knee") || bn.Contains("calf") || bn.Contains("shin"))
                 return BodyPart.Leg;
+
+            // Arms: shoulder, upper arm, forearm, hand (and the rig's helper bones there).
+            foreach (var hb in new[] { HumanBodyBones.LeftShoulder, HumanBodyBones.RightShoulder, HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+            {
+                var t = anim.GetBoneTransform(hb);
+                if (t != null && (bone == t || bone.IsChildOf(t))) return BodyPart.Arm;
+            }
+            if (bn.Contains("shoulder") || bn.Contains("elbow") || bn.Contains("forearm") || bn.Contains("upperarm") || bn.Contains("wrist") || bn.StartsWith("arm") || bn.Contains("_arm") || bn.Contains(".arm"))
+                return BodyPart.Arm;
 
             // Tummy: the front of the hips / lower spine (the part facing the camera).
             foreach (var hb in new[] { HumanBodyBones.Hips, HumanBodyBones.Spine })
@@ -346,7 +447,7 @@ namespace LFPoke
                 _mouthBone[g] = t;
             }
             if (t != null) { p = t.position; return true; }
-            var eyes = g.GetComponentsInChildren<GiantessEye>();
+            var eyes = Eyes(g);
             var anim = g.animator;
             var head = anim != null ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
             var neck = anim != null ? anim.GetBoneTransform(HumanBodyBones.Neck) : null;
@@ -369,7 +470,7 @@ namespace LFPoke
 
         private static BodyPart FaceDetail(Giantess g, Vector3 point)
         {
-            var eyes = g.GetComponentsInChildren<GiantessEye>();
+            var eyes = Eyes(g);
             float eyeSep = 0f;
             if (eyes.Length >= 2) eyeSep = Vector3.Distance(eyes[0].transform.position, eyes[1].transform.position);
             if (eyeSep <= 0f) return BodyPart.Face;
@@ -386,12 +487,40 @@ namespace LFPoke
             return BodyPart.Face;
         }
 
-        /// <summary>Visible glasses on the character (Blue).</summary>
+        /// <summary>Glasses on her: an accessory chosen in her outfit (the game's own setting; Blue by default, Red optionally).</summary>
         internal static bool HasGlasses(Giantess g)
         {
-            foreach (var r in g.GetComponentsInChildren<Renderer>())
-                if (r != null && r.enabled && r.gameObject.activeInHierarchy && r.name.ToLowerInvariant().Contains("glasses")) return true;
-            return false;
+            var ch = g != null && g.dialogue != null ? g.dialogue.character : CharacterType.None;
+            if (ch == CharacterType.None) return false;
+            try
+            {
+                var acc = g.variation != null && g.variation.currentOutfitAccessories != null
+                    ? (IEnumerable<string>)g.variation.currentOutfitAccessories
+                    : SettingsPref.GetGiantessAccessoriesPref(ch, SettingsPref.GetGiantessOutfitPref(ch));   // what she wears now
+                foreach (var a in acc)
+                    if (a != null && a.IndexOf("glasses", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                return false;
+            }
+            catch { return ch == CharacterType.BlueTwin; }
+        }
+
+        private static readonly Dictionary<Giantess, GiantessEye[]> _eyesOf = new Dictionary<Giantess, GiantessEye[]>();
+
+        private static readonly Dictionary<Giantess, float> _eyesAt = new Dictionary<Giantess, float>();
+
+        /// <summary>The game's (active) eye objects on her: kept, looked up again only when one is gone or switched off
+        /// (or none were there yet – then at most twice a second).</summary>
+        internal static GiantessEye[] Eyes(Giantess g)
+        {
+            bool have = _eyesOf.TryGetValue(g, out var e);
+            bool stale = !have || System.Array.Exists(e, x => x == null || !x.gameObject.activeInHierarchy);
+            if (have && e.Length == 0) stale = Time.time >= (_eyesAt.TryGetValue(g, out float at) ? at : 0f);
+            if (stale)
+            {
+                _eyesOf[g] = e = g.GetComponentsInChildren<GiantessEye>();
+                _eyesAt[g] = Time.time + 0.5f;
+            }
+            return e;
         }
 
         internal static float EyeSize = 0.3f, MouthSize = 0.45f;

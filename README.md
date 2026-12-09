@@ -13,7 +13,7 @@ Push your luck too far and she will make you regret it. Handle with care.
 | You do | She does |
 | --- | --- |
 | Poke her face | Giggles, gets flustered, then smug, frowns – and finally gets mad (darkened eyes) |
-| Poke her eye | It hurts! A hurt face, and it annoys her much faster (Blue's glasses protect her eyes) |
+| Poke her eye | It hurts! A hurt face, and it annoys her much faster (glasses protect her eyes – Blue's, or Red's if you dress her in some) |
 | Boop her lips | Akipo and Blue blush, Red flirts |
 | Poke her chest (each side separately) | Blushes or teases, depending on who she is; only the poked side jiggles (the game's own breast physics, pushed from your direction) |
 | Pinch a Twin's butt | Red flirts briefly, Blue hates it; the pinched side jiggles |
@@ -52,7 +52,7 @@ Push your luck too far and she will make you regret it. Handle with care.
   - *Free roam in the lobby:* anything within arm's reach (Akipo is tall – her
     legs and feet). With one of the game's perk you can also do extreme sports.
 - **Sounds** come from the game itself: picking up food (face, legs), a gravel
-  step (shoes), glass (Blue's glasses), the cauldron "bloop" (chest, butt) and a
+  step (shoes), glass (her glasses), the cauldron "bloop" (chest, butt) and a
   grass rustle (headpat). The cauldron sound only loads after you have played a
   level once – the first time you return to the lobby, the mod records it
   silently on your own PC and uses it from then on.

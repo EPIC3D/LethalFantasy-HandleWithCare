@@ -32,13 +32,13 @@ namespace LFPoke
             chestFace1 = ("embarrased eyes", "embarrased mouth"),
         };
 
-        // Flirty: chest pokes stay smug/teasing for a long time.
+        // Flirty: chest pokes start smug/teasing, but she tires of it sooner.
         internal static readonly Personality Red = new Personality
         {
             // +0.5: tolerant and forgiving.
-            facePerPoke = 0.8f, chestPerPoke = 1.5f, patCalm = 3.5f,
+            facePerPoke = 0.8f, chestPerPoke = 1.75f, patCalm = 3.5f,
             tickleGain = 0.4f, tickleAnnoyedAt = 4,
-            chestLevels = new[] { 2, 2, 2, 3, 4 },
+            chestLevels = new[] { 2, 2, 1, 3, 4 },   // smug, smug, flustered (the warning), serious, angry
             chestFace2 = ("smug eyes", "smug mouth"),
             likesChestWhenFond = true,
             buttLevels = new[] { 2, 2, 3, 4, 4 }, buttGain = 2.5f, buttFlirty = true,   // flirty, but only briefly

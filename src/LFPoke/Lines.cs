@@ -18,6 +18,7 @@ namespace LFPoke
             public Line[][] Face;                 // annoyance level 0..4
             public Dictionary<int, Line[]> Chest; // chest reaction levels 1..4 (Red: 2 = flirty)
             public Line[] HeadpatHappy, HeadpatGrudging, Drop, Quit;
+            public Line[] Spared;                 // after the warning gulp: she lets you off – still serious
             public Line[] ChestLiked;             // chest poke she enjoys (high affection, Red)
             public Line[] Tickle;                 // soles / tummy
             public Line[] Eye, Mouth, Butt;       // poke in the eye, boop on the lips, butt pinch
@@ -263,6 +264,14 @@ namespace LFPoke
                 L("AKIPO_DIALOGUE_HOUSE_START_REPEAT_3_1", DialogueExpression.Smug),
                 L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_Q_P", DialogueExpression.Smug),
             },
+            Spared = new[] {
+                L("AKIPO_DIALOGUE_ATTACK_ESCAPED_END_1", DialogueExpression.Frown),
+                L("AKIPO_DIALOGUE_ATTACK_ESCAPED_END_2", DialogueExpression.Frown),
+                L("AKIPO_DIALOGUE_ATTACK_ESCAPED_END_4", DialogueExpression.Frown),
+                L("AKIPO_DIALOGUE_ATTACK_EARLY_MISS_9_2", DialogueExpression.Frown),
+                L("AKIPO_DIALOGUE_ATTACK_STOMP_DODGE_2_3", DialogueExpression.Frown),
+                L("AKIPO_DIALOGUE_ATTACK_STOMP_DODGE_4_3", DialogueExpression.Frown),
+            },
             Drop = new[] {
                 L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_11", DialogueExpression.Sad),
                 L("AKIPO_DIALOGUE_EVENT_FMASSAGE_TENSIONBROKE_ANGER_B_2", DialogueExpression.Frown),
@@ -456,6 +465,10 @@ namespace LFPoke
                 L("REDTWIN_DIALOGUE_HOUSE_SURVIVED_BARELY_1_2", DialogueExpression.Happy),
                 L("REDTWIN_DIALOGUE_IDLE_STARING_1", DialogueExpression.OpenSmile),
             },
+            Spared = new[] {
+                L("REDTWIN_DIALOGUE_ATTACK_EARLY_MISS_1_3", DialogueExpression.Frown),
+                L("REDTWIN_DIALOGUE_ATTACK_ESCAPED_START_2_2", DialogueExpression.Frown),
+            },
             Drop = new[] {
                 L("REDTWIN_DIALOGUE_ENDGAME_TERRIBLE_RESULT_3_3", DialogueExpression.Frown),
                 L("REDTWIN_DIALOGUE_ENDGAME_TERRIBLE_RESULT_2_3", DialogueExpression.Frustrated),
@@ -599,6 +612,13 @@ namespace LFPoke
                 L("BLUETWIN_DIALOGUE_TITLE_RANDOM_18_4", DialogueExpression.Embarrased),
                 L("BLUETWIN_DIALOGUE_TITLE_RANDOM_15_3", DialogueExpression.Angry),
                 L("BLUETWIN_DIALOGUE_WALKING_WARN_LAUNCH_2", DialogueExpression.Frown),
+            },
+            Spared = new[] {
+                L("BLUETWIN_DIALOGUE_ATTACK_STOMP_DODGE_1_3", DialogueExpression.Frown),
+                L("BLUETWIN_DIALOGUE_ATTACK_EARLY_MISS_2_3", DialogueExpression.Frown),
+                L("BLUETWIN_DIALOGUE_ATTACK_EARLY_MISS_3_2", DialogueExpression.Frown),
+                L("BLUETWIN_DIALOGUE_ATTACK_ESCAPED_START_2_2", DialogueExpression.Frown),
+                L("BLUETWIN_DIALOGUE_ATTACK_STOMP_DODGE_2_3", DialogueExpression.Frown),
             },
             Drop = new[] {
                 L("BLUETWIN_DIALOGUE_ATTACK_EARLY_MISS_4_2", DialogueExpression.Frown),

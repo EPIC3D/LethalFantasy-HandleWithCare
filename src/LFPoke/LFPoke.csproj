@@ -6,7 +6,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>LFPoke</AssemblyName>
     <RootNamespace>LFPoke</RootNamespace>
-    <Version>0.6.1</Version>
+    <Version>0.7.0</Version>
     <Product>Handle With Care</Product>
   </PropertyGroup>
   <PropertyGroup>
@@ -21,6 +21,8 @@
     <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="UnityEngine.AudioModule" HintPath="$(ManagedDir)\UnityEngine.AudioModule.dll" Private="false" />
     <Reference Include="UnityEngine.AnimationModule" HintPath="$(ManagedDir)/UnityEngine.AnimationModule.dll" Private="false" />
+    <Reference Include="Unity.RenderPipelines.Universal.Runtime" HintPath="$(ManagedDir)/Unity.RenderPipelines.Universal.Runtime.dll" Private="false" />
+    <Reference Include="Unity.Mathematics" HintPath="$(ManagedDir)/Unity.Mathematics.dll" Private="false" />
     <Reference Include="MagicaClothV2" HintPath="$(ManagedDir)/MagicaClothV2.dll" Private="false" />
     <Reference Include="UnityEngine.UIModule" HintPath="$(ManagedDir)/UnityEngine.UIModule.dll" Private="false" />
     <Reference Include="UnityEngine.ParticleSystemModule" HintPath="$(ManagedDir)/UnityEngine.ParticleSystemModule.dll" Private="false" />

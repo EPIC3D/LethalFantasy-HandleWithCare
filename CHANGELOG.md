@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.7.0 – hands on
+
+Tested against LethalFantasy beta 1.0.3.
+
+**Your hands (free roam)**
+
+- Walk up to her and your own 3D hands reach out: stroking, rubbing and
+  massaging her legs, arms, tummy, back and head.
+- Left and right click are your left and right hand: on her chest and butt you
+  poke with your fists, taking turns. Hold both buttons for a massage.
+- Wind up a poke for an open-palm slap.
+- Her soft skin gives way under your palms, and bare skin pales and flushes
+  where you press it (stockings and socks cover it).
+- Climbing her, one hand holds on while the other one works.
+- Don't like it? `[Hands] Hands3D` brings back the classic 2D hand icon,
+  `[Hands] SkinDent` turns the dent off.
+
+**Her**
+
+- Her chest and butt are off limits in free roam – stroking them annoys her
+  like a poke would. Arms, tummy and back are fine… up to a point (Blue).
+- Eye pokes hurt first, for everyone; then she stays cross for a long while,
+  and the poked eye keeps blinking.
+- Glasses follow her outfit: Red can wear them too, Blue can take hers off.
+  A knock on them just makes her blink.
+- Red is still a flirt, but no longer endlessly patient – and she warns you
+  before she gets serious.
+- Her mouth scene got a little more… atmospheric. And the first time she has
+  had enough of you, she may give you one more chance.
+
+**Fixes**
+
+- Shrunk and climbing: the hands reach her again, and climbing hops are scaled
+  to your size.
+- Taps on her eyes, glasses and lips work right after stroking her face.
+- Faster: her meshes, eyes and the characters in a scene are looked up once,
+  not every frame, and are refreshed when her outfit changes.
+
 ## 0.6.1 – fixes
 
 Tested against LethalFantasy beta 1.0.3.
