@@ -1,6 +1,8 @@
-# LethalFantasy – Handle With Care
+<p align="center">
+  <img src="docs/assets/handle_with_care_banner.svg" width="600" alt="LethalFantasy – Handle With Care: Don't poke and boop!">
+</p>
 
-*Don't poke and boop!*
+# LethalFantasy – Handle With Care
 
 A small, silly BepInEx plugin for **LethalFantasy**. Poke, pat and tickle Akipo
 and the Twins – while they hold you in the lobby, in Akipo's hug, lap and foot
@@ -28,7 +30,7 @@ Push your luck too far and she will make you regret it. Handle with care.
   her current pose, so it works in every camera view and pose.
 - **Expressions** use the game's own dialogue-portrait faces, shown on the 3D model.
 - **Lines** are existing game lines, picked per character and situation (around
-  330). They appear in the normal dialogue box in your game language, and are
+  360). They appear in the normal dialogue box in your game language, and are
   voiced if [LethalFantasy-TTS](https://github.com/EPIC3D/LethalFantasy-TTS) is
   installed. The same line never comes twice in a row.
 - **Each character has her own personality:**

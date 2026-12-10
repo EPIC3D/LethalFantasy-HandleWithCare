@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+<style>.bg{fill:#1d1418}.glove{fill:#fff5f7;stroke:#1d1418;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.gsh{fill:#f3d6de}.gline{fill:none;stroke:#1d1418;stroke-width:2.4;stroke-linecap:round}.cuff{fill:#f472b6;stroke:#1d1418;stroke-width:3;stroke-linejoin:round}.cuffsh{fill:#db2777}.heart{fill:#fb7185;stroke:#4c0519;stroke-width:1.5;stroke-linejoin:round}.heartsh{fill:#e11d48}.hearthi{fill:none;stroke:#ffe4e6;stroke-linecap:round}</style>
+<defs><clipPath id="s-clip"><rect width="160" height="160" rx="35"/></clipPath></defs>
+<rect class="bg" width="32" height="32" rx="7"/>
+<g transform="scale(0.2)"><g clip-path="url(#s-clip)">
+<g transform="translate(108,54) rotate(-8) scale(2.1)"><path class="heart" d="M0 11 C-15 1 -15 -10 -7.5 -12.5 C-3.8 -13.6 -0.9 -11 0 -8.3 C0.9 -11 3.8 -13.6 7.5 -12.5 C15 -10 15 1 0 11 Z"/><path class="heartsh" d="M0 9.6 C-6 5.6 -10.5 1 -12 -3.5 C-9 1 -4 4.5 0 6.5 C4 4.5 9 1 12 -3.5 C10.5 1 6 5.6 0 9.6 Z"/><path class="hearthi" stroke-width="1.8" d="M-10 -5 Q-10 -9.5 -6.5 -10.5"/></g>
+<g transform="translate(66,94) rotate(35) scale(1.05)"><path class="cuff" d="M-8 78 L28 78 L30 96 L-10 96 Z"/><path class="cuffsh" d="M14 79 L28 79 L29.6 95 L16 95 Z"/><path class="glove" d="M-7 6 C-7 -2 7 -2 7 6 L7 34 C7 29 18 28 19 35 C20 30 30 30 30 38 C31 34 40 35 40 42 L40 58 C40 72 30 80 18 80 L4 80 C-6 80 -12 74 -16 66 L-26 48 C-30 41 -22 35 -16 41 L-7 50 Z"/><path class="gsh" d="M38 50 L38 58 C38 70 30 77 19 78 L12 78 C24 74 32 66 34 54 Z"/><path class="gline" d="M7 34 L7 46 M19 35 L19 46 M30 38 L30 48"/></g>
+</g></g>
+</svg>

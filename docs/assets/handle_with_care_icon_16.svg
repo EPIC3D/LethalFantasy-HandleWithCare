@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+<style>.bg{fill:#1d1418}.heart{fill:#fb7185;stroke:#4c0519;stroke-width:2;stroke-linejoin:round}.glove{fill:#fff5f7;stroke:#1d1418;stroke-width:6;stroke-linejoin:round}.cuff{fill:#f472b6;stroke:#1d1418;stroke-width:6;stroke-linejoin:round}</style>
+<defs><clipPath id="t-clip"><rect width="160" height="160" rx="40"/></clipPath></defs>
+<rect class="bg" width="16" height="16" rx="4"/>
+<g transform="scale(0.1)"><g clip-path="url(#t-clip)">
+<g transform="translate(106,52) rotate(-8) scale(2.5)"><path class="heart" d="M0 11 C-15 1 -15 -10 -7.5 -12.5 C-3.8 -13.6 -0.9 -11 0 -8.3 C0.9 -11 3.8 -13.6 7.5 -12.5 C15 -10 15 1 0 11 Z"/></g>
+<g transform="translate(66,94) rotate(35) scale(1.05)"><path class="cuff" d="M-8 78 L28 78 L30 96 L-10 96 Z"/><path class="glove" d="M-7 6 C-7 -2 7 -2 7 6 L7 34 C7 29 18 28 19 35 C20 30 30 30 30 38 C31 34 40 35 40 42 L40 58 C40 72 30 80 18 80 L4 80 C-6 80 -12 74 -16 66 L-26 48 C-30 41 -22 35 -16 41 L-7 50 Z"/></g>
+</g></g>
+</svg>
