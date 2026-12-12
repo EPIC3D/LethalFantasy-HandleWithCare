@@ -31,6 +31,8 @@ namespace LFPoke
         private static readonly Vector3[] _c = new Vector3[2], _nrm = new Vector3[2];
         private static int _nc;
         private static float _radius, _depth;
+        internal static float Wobble;
+        internal static bool Snappy;    // the dent follows at once (a flinch), not the slow sink of a palm   // -1…1: the skin under the hands ripples (her tummy growling); 0 = still
         private static bool _pressedThisFrame;
         private static readonly List<Vector3> _world = new List<Vector3>();
 
@@ -74,7 +76,7 @@ namespace LFPoke
             for (int k = _ts.Count - 1; k >= 0; k--)
                 if (_ts[k].smr == null || _ts[k].smr.sharedMesh != _ts[k].copy) _ts.RemoveAt(k);   // outfit changed / gone
             if (_ts.Count == 0) { _amt = 0f; _applied = 0f; return; }
-            _amt = Mathf.MoveTowards(_amt, _pressedThisFrame ? 1f : 0f, Time.deltaTime * (_pressedThisFrame ? 1.2f : 1.5f));   // sinks in gradually (~0.8 s), comes back a bit quicker
+            _amt = Mathf.MoveTowards(_amt, _pressedThisFrame ? 1f : 0f, Time.deltaTime * (Snappy ? 12f : _pressedThisFrame ? 1.2f : 1.5f));   // sinks in gradually (~0.8 s), comes back a bit quicker
             _pressedThisFrame = false;
             if (_amt <= 0f)
             {
@@ -90,7 +92,7 @@ namespace LFPoke
             // candidate vertices near the palms (a CPU skinning pass per mesh, ~10 times a second)
             bool pick = Time.time >= _candAt;
             if (pick) _candAt = Time.time + 0.1f;
-            float depth = _depth * _amt, rad = Mathf.Max(1e-5f, _radius);
+            float depth = _depth * (1f + 0.9f * Wobble) * _amt, rad = Mathf.Max(1e-5f, _radius);
             _appliedNow = 0f;   // how deep the skin really went (no visible dent: the hands don't sink either)
             foreach (var t in _ts)
             {

@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.8.0 – closer still
+
+Tested against LethalFantasy beta 1.0.3.
+
+This one is big – and most of it is not written down here on purpose.
+Akipo and the Twins have a lot more to show, but only to those who take their
+time. Be gentle, be patient, pay attention to how they react… and try things.
+
+**Moods**
+
+- They remember: annoyance settles more slowly, quick bursts of clicks count
+  less, and the angrier she is, the shorter her fuse.
+- Goodwill: be nice while she is already calm and it carries you a little
+  further. Some caresses only work once she trusts you a bit.
+- Little head gestures: a wary lean, a "no no", a happy "yes yes"… and an
+  answer of sorts when you linger.
+- Each of them warms up to you in her own way, step by step. Listen for the
+  chime – it means you did something right.
+
+**In her hand**
+
+- Lie still for a while and she will notice.
+- Push your luck and her fingers close around you – or squeeze.
+- The Twins comment on each other now and then.
+- There is more to her chest than poking. Much more. Earn it.
+
+**Her body**
+
+- Her skin answers your touch better: flushes, a soft rim where you press,
+  and the scene's light respected.
+- Some places are ticklish. Some are… off limits – she will warn you once.
+- Her tummy has something to say. Maybe get closer and listen.
+- The Twins' pendants are more than jewellery.
+
+**Settings**
+
+- New: `[Hold] IdleReactions`, `FingerCage`, `Squeeze`, `[Talk] TwinsBanter…`,
+  `[Chest] FondPokesInARow` / `FondForgetSeconds`, `[Sound] TummyGrowl`,
+  `MouthBreath`, `GrowlBreathVolume`, `[Debug] ShowSolidBody`. See
+  [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+- Optional: put your own breath sounds into `sounds\breath`.
+
+**Under the hood**
+
+- The code is split into smaller files.
+- Fixes for the camera, the dialogue box (half see-through while your hands are
+  busy) and the 3D hands on moving breasts.
+
 ## 0.7.0 – hands on
 
 Tested against LethalFantasy beta 1.0.3.

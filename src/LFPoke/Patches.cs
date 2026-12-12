@@ -1,0 +1,281 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Networking;
+
+namespace LFPoke
+{
+    /// <summary>Which pose she is in: decides what can be touched.</summary>
+    internal enum Pose { Free, Hold, Hug, Lap, Massage }
+
+    internal static class Plugin_Active
+    {
+        internal static int HeldFrame = -100;   // last frame a grab behaviour ran (the player is in someone's hand)
+        internal static readonly Dictionary<Giantess, Pose> Poses = new Dictionary<Giantess, Pose>();
+        internal static readonly Dictionary<Giantess, int> PoseFrame = new Dictionary<Giantess, int>();
+        // Giantesses currently holding the player and following the mouse -> last frame seen.
+        internal static readonly Dictionary<Giantess, int> Map = new Dictionary<Giantess, int>();
+    }
+
+    internal static class Patches
+    {
+        /// <summary>
+        /// Lobby: "E" is shared by the pickup (CallGiantess) and climbing (GrabFoot). While you aim at a
+        /// grabbable spot on her foot/leg, the pickup steps aside so "E" climbs; aim elsewhere to be picked up.
+        /// </summary>
+        /// <summary>Lobby, not climbing yet: the mod handles "E" on her foot (tap = climb, hold = pickup).</summary>
+        /// <summary>
+        /// Lobby, aiming at her foot: one steady prompt for the shared "E" (tap = climb, hold = call/pickup)
+        /// instead of the climb and call prompts taking turns.
+        /// </summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(InteractionDriver), nameof(InteractionDriver.GetTargetItemPrompt))]
+        private static void FootPrompt(ref string __result)
+        {
+            try
+            {
+                var setup = SetupManager.Instance; var player = PlayerDriver.LocalPlayer;
+                if (setup == null || !setup.isLobby || player == null || player.footGrabbed || !PokeRunner.ClimbActive) return;
+                if (PokeRunner.AimedFoot == null || Time.time - PokeRunner.AimedFootTime > 0.3f) return;
+                string key = PokeRunner.AimedFoot.GetMainInteractKeyString(player);
+                __result = Localization.CreateButtonPromptText(key, "GAMEPLAY_FOOT_GRAB") + "\n" + Localization.CreateButtonHoldPromptText(key, "GAMEPLAY_CALL");
+            }
+            catch { }
+        }
+
+        /// <summary>Your ear on her tummy: the mouse doesn't turn you (no aim update at all, so nothing builds up for later).</summary>
+        [HarmonyPrefix, HarmonyPatch(typeof(PlayerDriver), "UpdateAim", new System.Type[] { typeof(Vector3) })]
+        private static bool NoAimWhileListening(PlayerDriver __instance) => !(PokeRunner.ListenFreeze && __instance == PlayerDriver.LocalPlayer);
+
+        /// <summary>Looking at her bare tummy (after it growled): the game's own prompt line, "Press L: Listen".</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(InteractionDriver), nameof(InteractionDriver.GetTargetItemPrompt))]
+        private static void ListenPrompt(ref string __result)
+        {
+            try
+            {
+                if (!PokeRunner.ListenPromptOn) return;
+                string mine = string.Format(Localization.GetString("GAMEPLAY_PRESS"), "L") + (PokeRunner.ListenPromptStop ? ": Stop listening" : ": Listen");
+                __result = string.IsNullOrEmpty(__result) ? mine : __result + "\n" + mine;   // under the game's own (the "E" pickup stays)
+            }
+            catch { }
+        }
+
+        /// <summary>Show the game's pointing / open-hand cursor while you aim at a spot of her you can poke / stroke.</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(InteractionDriver), nameof(InteractionDriver.GetInteractableType))]
+        private static void HoverCursor(ref InteractableType __result)
+        {
+            if (__result == InteractableType.None && PokeRunner.HoverIcon != InteractableType.None) __result = PokeRunner.HoverIcon;
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GrabFoot), nameof(GrabFoot.CanMainInteract))]
+        private static void TakeOverFirstGrab(GrabFoot __instance, PlayerDriver player, ref bool __result)
+        {
+            var setupL = SetupManager.Instance;
+            if (setupL != null && setupL.isLobby && !PokeRunner.ClimbActive) { __result = false; return; }   // no perk: no climbing in the lobby
+            if (!__result || !PokeRunner.LobbyClimbing || PokeRunner.ClimbBypass) return;
+            var setup = SetupManager.Instance;
+            if (setup == null || !setup.isLobby || player == null || player.footGrabbed) return;
+            PokeRunner.AimedFoot = __instance;
+            PokeRunner.AimedFootFrame = Time.frameCount;
+            PokeRunner.AimedFootTime = Time.time;
+            __result = false;
+        }
+
+        /// <summary>
+        /// The lobby computes an invalid (NaN) growth scale. The game's growth uses it for the end size, which
+        /// made her size NaN (crash). Keep it valid in the lobby: 10% of her size per stage step, bar size 100.
+        /// </summary>
+        /// <summary>
+        /// When the game's growth finishes in the lobby, the AI would pick a random next behaviour (walking etc.,
+        /// which need level paths the lobby doesn't have). Go straight back to her lobby behaviour instead.
+        /// </summary>
+        /// <summary>The game re-applies her collider strength now and then: keep full strength while she is grown.</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(ArmatureCollider), nameof(ArmatureCollider.SetCapsuleProperties))]
+        private static void KeepGrownStrength(ArmatureCollider __instance, Giantess giantess)
+        {
+            if (!PokeRunner._destroyWhenGrown || !PokeRunner.IsGrown(giantess) || !PokeRunner.FootClimberPerk()) return;
+            __instance.movementCapsuleProps = new ArmatureCollider.CapsuleProperties(1f, 1f, 5f, 5f);
+            __instance.stepCapsuleProps = new ArmatureCollider.CapsuleProperties(4f, 20f, 5f, 1f);
+            __instance.stepLightCapsuleProps = new ArmatureCollider.CapsuleProperties(2f, 10f, 5f, 1f);
+        }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.OnCustomAnimatorIK))]
+        private static bool CrawlInPlace(GiantessAI __instance)
+        {
+            var g = __instance.giantess;
+            if (g == null || !PokeRunner.Crawling.Contains(g)) return true;
+            try { if (PokeRunner.CrawlSpot.TryGetValue(g, out var spot)) g.SetPosition(spot); } catch { }
+            return true;
+        }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.TransitionUpdate))]
+        private static bool BackToLobbyAfterGrow(GiantessAI __instance)
+        {
+            try
+            {
+                var g = __instance.giantess;
+                var cur = __instance.currentBehaviour;
+                if (g == null || !(cur is GiantessBehaviourGrow) || __instance.nextBehaviourQueue.behaviour != null) return true;
+                if (SetupManager.Instance == null || !SetupManager.Instance.isLobby) return true;
+                if (!PokeRunner.LobbyBehaviour.TryGetValue(g, out var lobby) || lobby == null) return true;
+                if (!cur.IsDone(__instance)) return true;
+                cur.BehaviourEnd(__instance);
+                __instance.previousBehaviour = cur;
+                __instance.currentBehaviour = lobby;
+                lobby.BehaviourStart(__instance);
+                return false;
+            }
+            catch { return true; }
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(Giantess), nameof(Giantess.UpdateGiantessValues))]
+        private static void KeepGrowthValuesValid(Giantess __instance)
+        {
+            var setup = SetupManager.Instance;
+            if (setup == null || !setup.isLobby || __instance == null) return;
+            if (float.IsNaN(__instance.scale) || __instance.scale <= 0f) return;
+            if (float.IsNaN(__instance.scaleExponentialScale) || __instance.scaleExponentialScale <= 0f)
+                __instance.scaleExponentialScale = __instance.scale * 0.1f;
+            var gr = __instance.growth;
+            if (gr != null && !(gr.growthMaxCharge > 0f)) gr.growthMaxCharge = 100f;
+        }
+
+        /// <summary>Lobby: every climbing step on her foot/leg fills her growth bar a bit.</summary>
+        // Climbing shrunk: the game keeps you half a metre off her skin whatever your size – too far for tiny arms. Scale it with you.
+        [HarmonyPrefix, HarmonyPatch(typeof(GrabFoot), "GetOffsetedPosition")]
+        static bool ClimbOffsetShrunk(Unity.Mathematics.float3 position, Unity.Mathematics.float3 normal, ref Vector3 __result)
+        {
+            if (!PokeRunner.ShrunkNow) return true;
+            float k = 0.5f * ShrunkClimbK();
+            __result = (Vector3)position + (Vector3)normal * k;
+            return false;
+        }
+
+        // Her outfit changed (clothes, skirt, shoes, legwear, accessories, mesh repair): what we cached about her is looked up again.
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.SelectNewOutfitVariation))]
+        [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.SelectNewSkirtVariation))]
+        [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.SelectNewShoeVariation))]
+        [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.SelectNewSkinVariation))]
+        [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.ToggleAccessoryString))]
+        [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.RepairMeshes))]
+        [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.Setup))]
+        static void OutfitChanged() { try { PokeRunner.ForgetOutfit(); } catch { } }
+
+        private static float ShrunkClimbK()
+        {
+            try { var pl = PlayerDriver.LocalPlayer; return pl == null ? 1f : Mathf.Clamp(pl.playerScale.GetModifiedValue, 0.2f, 1f); } catch { return 1f; }
+        }
+
+        // Climbing shrunk: a hop reaches as far as a tiny climber's (the game's 3 m is for full size).
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessFootGrabManager), nameof(GiantessFootGrabManager.CheckRaycast))]
+        static void ClimbHopShrunk(ref float distance)
+        {
+            var pl = PlayerDriver.LocalPlayer;
+            if (PokeRunner.ShrunkNow && pl != null && pl.footGrabbed) distance *= ShrunkClimbK();
+        }
+
+        // The hop starts from your last spot – also at the shrunk distance off her skin (the game uses 0.5 there too).
+        [HarmonyPostfix, HarmonyPatch(typeof(GrabFoot), nameof(GrabFoot.UpdatePosition))]
+        static void ClimbHopStartShrunk(GrabFoot __instance, PlayerDriver player)
+        {
+            if (!PokeRunner.ShrunkNow || player == null || __instance.previousTriangleIndex < 0) return;
+            try
+            {
+                var t = __instance.giantess.footGrabManager.BarycentricToWorldValuesQuick(__instance.previousBaryCoords, __instance.previousTriangleIndex);
+                player.originalPlayerPosition = (Vector3)t.position + (Vector3)t.normal * (0.5f * ShrunkClimbK());
+            }
+            catch { }
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GrabFoot), nameof(GrabFoot.OnMainInteract))]
+        private static void ClimbStep(GrabFoot __instance)
+        {
+            var setup = SetupManager.Instance;
+            if (setup == null || !setup.isLobby || __instance == null || __instance.giantess == null) return;
+            // (climbing itself doesn't charge; poking her thigh while climbing does)
+        }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(CallGiantess), nameof(CallGiantess.CanMainInteract))]
+        private static bool LetClimbWin(CallGiantess __instance, PlayerDriver player, ref bool __result)
+        {
+            var gg = __instance.giantessAI != null ? __instance.giantessAI.giantess : null;
+            if (PokeRunner.IsGrown(gg) || (gg != null && PokeRunner.Crawling.Contains(gg))) { __result = false; return false; }   // grown: pickup would break the lobby
+            if (!PokeRunner.ClimbActive || PokeRunner.LetClimbWinPaused) return true;
+            try
+            {
+                var setup = SetupManager.Instance;
+                if (setup == null || !setup.isLobby || player == null || player.footGrabbed) return true;
+                var g = __instance.giantessAI != null ? __instance.giantessAI.giantess : null;
+                if (g == null) return true;
+                PokeRunner.ClimbBypass = true;
+                try
+                {
+                    foreach (var gf in g.GetComponentsInChildren<GrabFoot>())
+                        if (gf != null && gf.isActiveAndEnabled && gf.CanMainInteract(player)) { __result = false; return false; }
+                }
+                finally { PokeRunner.ClimbBypass = false; }
+            }
+            catch { }
+            return true;
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(CauldronCrafter), "Awake")]
+        private static void CauldronAwake(CauldronCrafter __instance)
+        {
+            try { PokeRunner.CaptureCauldron(__instance); } catch (Exception e) { Plugin.Log.LogWarning("[Cauldron] " + e.Message); }
+        }
+
+        private static void Mark(Giantess g, Pose pose)
+        {
+            if (g == null) return;
+            Plugin_Active.Poses[g] = pose;
+            Plugin_Active.PoseFrame[g] = Time.frameCount;
+            Mark(g);
+        }
+
+        private static void MarkIfLevelSelect(object behaviour, GiantessAI ai, Pose pose)
+        {
+            var st = Traverse.Create(behaviour).Field("state").GetValue();
+            if (st != null && st.ToString() == "LevelSelect") Mark(ai?.giantess, pose);
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GiantessBehaviourEventHugAkipo), nameof(GiantessBehaviourEventHugAkipo.BehaviourUpdate))]
+        private static void HugPose(GiantessBehaviourEventHugAkipo __instance, GiantessAI giantessAI) => MarkIfLevelSelect(__instance, giantessAI, Pose.Hug);
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GiantessBehaviourEventLapAkipo), nameof(GiantessBehaviourEventLapAkipo.BehaviourUpdate))]
+        private static void LapPose(GiantessBehaviourEventLapAkipo __instance, GiantessAI giantessAI) => MarkIfLevelSelect(__instance, giantessAI, Pose.Lap);
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GiantessBehaviourEventFootMassageAkipo), nameof(GiantessBehaviourEventFootMassageAkipo.BehaviourUpdate))]
+        private static void MassagePose(GiantessBehaviourEventFootMassageAkipo __instance, GiantessAI giantessAI) => MarkIfLevelSelect(__instance, giantessAI, Pose.Massage);
+
+        private static void Mark(Giantess g)
+        {
+            if (g == null) return;
+            var tab = LevelSelectTabGiantess.Instance;
+            if (tab != null && !tab.IsRecentCharacterSelected(g.dialogue.character)) return;
+            Plugin_Active.Map[g] = Time.frameCount;
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GiantessBehaviourGrabPlayer), nameof(GiantessBehaviourGrabPlayer.BehaviourUpdate))]
+        private static void AkipoHold(GiantessBehaviourGrabPlayer __instance, GiantessAI giantessAI)
+        {
+            Plugin_Active.HeldFrame = Time.frameCount;   // in her hand (any stage: picking up, menus, …)
+            if (__instance.state == GiantessBehaviourGrabPlayer.BehaviourState.LevelSelect) Mark(giantessAI.giantess, Pose.Hold);
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GiantessBehaviourGrabPlayerBackground), nameof(GiantessBehaviourGrabPlayerBackground.BehaviourUpdate))]
+        private static void TwinsHold(GiantessBehaviourGrabPlayerBackground __instance, GiantessAI giantessAI)
+        {
+            Plugin_Active.HeldFrame = Time.frameCount;
+            if (__instance.state == GiantessBehaviourGrabPlayerBackground.BehaviourState.LevelSelect) Mark(giantessAI.giantess, Pose.Hold);
+        }
+    }
+}

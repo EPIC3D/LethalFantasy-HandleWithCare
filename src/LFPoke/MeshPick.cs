@@ -82,7 +82,18 @@ namespace LFPoke
             return Vector3.Dot(n, ray.direction) > 0f ? -n : n;
         }
 
+        /// <summary>Set by the runner: puts the swell's size on the bones for the pick (it is otherwise only there while she renders).</summary>
+        internal static System.Func<bool> BeforePick;
+        internal static System.Action AfterPick;
+
         internal static bool Pick(Giantess g, Ray ray, out Hit hit)
+        {
+            bool shaped = BeforePick != null && BeforePick();
+            try { return PickNow(g, ray, out hit); }
+            finally { if (shaped) AfterPick?.Invoke(); }
+        }
+
+        private static bool PickNow(Giantess g, Ray ray, out Hit hit)
         {
             int nSmr = 0, nBounds = 0, nTris = 0;
             var names = new System.Text.StringBuilder();
@@ -124,6 +135,7 @@ namespace LFPoke
                             if (hit.part == BodyPart.None) hit.part = ButtFrom(g, w);
                             if (hit.part == BodyPart.None) hit.part = ButtUnderSkirt(g, anim, bone, hit.point);
                             if (hit.part == BodyPart.None) hit.part = Classify(g, anim, bone, hit.point);
+                            hit.part = HairIsHead(smr.name, hit.part);
                         }
                     }
                 }
@@ -167,6 +179,13 @@ namespace LFPoke
         /// </summary>
         internal static void PickMany(Giantess g, Ray[] rays, Hit[] hits, bool[] ok)
         {
+            bool shaped = BeforePick != null && BeforePick();
+            try { PickManyNow(g, rays, hits, ok); }
+            finally { if (shaped) AfterPick?.Invoke(); }
+        }
+
+        private static void PickManyNow(Giantess g, Ray[] rays, Hit[] hits, bool[] ok)
+        {
             for (int r = 0; r < rays.Length; r++) { hits[r] = default; hits[r].distance = float.MaxValue; ok[r] = false; }
             if (g == null) return;
             var anim = g.animator;
@@ -199,6 +218,7 @@ namespace LFPoke
                             hits[r].part = smr.name.ToLowerInvariant().Contains("glasses") ? BodyPart.Glasses : BreastFrom(g, w);
                             if (hits[r].part == BodyPart.None) hits[r].part = ButtFrom(g, w);
                             if (hits[r].part == BodyPart.None) hits[r].part = Classify(g, anim, bone, hits[r].point);
+                            hits[r].part = HairIsHead(smr.name, hits[r].part);
                             ok[r] = true;
                         }
                     }
@@ -292,6 +312,15 @@ namespace LFPoke
         {
             if (w <= 0f) return;
             d.TryGetValue(i, out float v); d[i] = v + w;
+        }
+
+        /// <summary>The back and sides of her hair are her head (a headpat), even where the rig weights it all to the head bone
+        /// and it hangs below her eye line (seen from below, standing). Fringe in front of the face stays face.</summary>
+        private static BodyPart HairIsHead(string mesh, BodyPart part)
+        {
+            if (part != BodyPart.Face && part != BodyPart.Eye && part != BodyPart.Mouth) return part;
+            string n = (mesh ?? "").ToLowerInvariant();
+            return n.Contains("hair") && (n.Contains("back") || n.Contains("side")) ? BodyPart.Head : part;
         }
 
         private static BodyPart Classify(Giantess g, Animator anim, Transform bone, Vector3 point)

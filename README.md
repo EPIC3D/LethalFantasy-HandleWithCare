@@ -25,6 +25,7 @@ Push your luck too far and she will make you regret it. Handle with care.
 | Caress her face or soles the same way | Enjoys it – or gets flustered, depending on how you do it |
 | Hold the mouse on her chest or butt, then let go | A stronger poke, the longer you wind up |
 | Keep poking while she is mad | She has had enough. Find out. |
+| Be patient, gentle and curious | There is a lot more. We won't tell you what. |
 
 - **Real hitboxes:** the click is tested against the character's own 3D model in
   her current pose, so it works in every camera view and pose.

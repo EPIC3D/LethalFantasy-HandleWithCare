@@ -20,8 +20,12 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Headpat | `Hearts` | `true` | Little hearts at your hand while she enjoys it |
 | Face | `EyeFlinch` | `true` | An eye poke makes her jerk her head away |
 | Chest | `PowerPoke` | `true` | Hold the mouse on her chest or butt and release: the longer, the stronger (up to 2x, more with the Brawny class) |
+| Chest | `FondPokesInARow` / `FondForgetSeconds` | `3` / `12` | When she enjoys chest pokes: how many in a row before it gets too much, and the quiet seconds after which she has forgotten them |
 | Hands | `Hands3D` | `true` | Free roam: your own 3D hands reach out and touch her (strokes, massage, fist pokes); `false` = only the classic 2D hand icon |
 | Hands | `SkinDent` | `true` | Her soft skin gives way under your 3D hands; `false` = no dent |
+| Hold | `IdleReactions` / `IdleSeconds` | `true` / `30` | Lie still in her hand for a while… she notices |
+| Hold | `FingerCage` | `true` | When she gets serious while holding you, her fingers close around you like bars |
+| Hold | `Squeeze` | `true` | Mad while holding you: she squeezes your shield until it pops (it never hurts you) |
 | Feet | `Enabled` | `true` | Tickling soles and tummy |
 | Free | `Enabled` / `Reach` | `true` / `0.75` | Touching in free roam, and your arm's reach |
 | Free | `LobbyClimbing` / `HoldToPickupSeconds` | `true` / `1` | Some perks matter in the lobby too. Off = the lobby as the game has it |
@@ -38,6 +42,7 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Talk | `WhenUIHidden` | `true` | Also talk when the level-select UI is hidden with its eye button |
 | Talk | `RedJealousy` | `true` | Red has opinions about who you pat |
 | Talk | `TwinsLoseYou` / `TwinsLoseYouAfterSeconds` | `true` / `45` | Stand still out of the Twins' sight for a while… |
+| Talk | `TwinsBanter` / `TwinsBanterChance` / `TwinsBanterCooldownSeconds` | `true` / `0.15` / `90` | When one Twin gets really annoyed, her sister sometimes chimes in |
 | Drop | `Enabled` / `MadPokesBeforeDrop` | `true` / `3` | Keep poking while she is mad and she has had enough |
 | Drop | `Mode` | `Punish` | `Punish`: find out what she does. `Classic`: the old behaviour – she puts you down, and the game closes the second time |
 | Drop | `ShrinkSeconds` / `ShrinkAmount` / `LaunchUp` | `60` / `0.75` / `1.5` | Punish mode tuning |
@@ -48,7 +53,9 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Sound | `SpitSounds` | `ItemDrink, ItemMeatDrop` | …and the sounds of a lighter version of it |
 | Sound | `SlapSound` | `Slap` | Slap sound: `Slap` (built-in), a game sound type name or empty |
 | Sound | `GlassesCleanSound` / `GlassesCrackSound` | `Squeak` / `BuildingGlass` | Polishing her glasses (built-in squeak) and… a very strong poke on them |
-| Debug | `LogClicks` | `false` | Log every click (hit body part, bones, distances) |
+| Sound | `TummyGrowl` / `MouthBreath` / `GrowlBreathVolume` | `true` / `true` / `0.8` | Some sounds are worth listening for. `MouthBreath` plays your own files from `sounds\breath` |
+| Debug | `LogClicks` | `false` | Debug mode: log every click (hit body part, bones, distances) and more |
+| Debug | `ShowSolidBody` | `false` | Show the free-roam collision shapes as green capsules |
 
 ## Custom sounds
 
@@ -56,6 +63,8 @@ Optional: create a folder under `BepInEx\plugins\LFPoke\sounds\`
 and put `.ogg`/`.wav` files in it – `touch` (face), `foot` (legs and soles),
 `tickle` (tummy), `boob` (chest and butt), `pat` (headpat), `slap`, `squeak` (glasses), or
 `level0`-`level4` (one per mood). None of these folders are needed; the mod
-only creates `sounds\boob` itself when it records the cauldron sound.
+only creates `sounds\boob` itself when it records the cauldron sound, and
+`sounds\breath` (with a short README) for your own breath sounds. Number
+variations: `breath_1.ogg`, `breath_2.ogg` … – one is picked at random.
 
 See the [README](../README.md) for what the mod does.
