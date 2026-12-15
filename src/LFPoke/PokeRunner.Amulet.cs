@@ -158,7 +158,8 @@ namespace LFPoke
                 var em = g.expressionManager;
                 em.eyeOverride.SetEvent(ch == CharacterType.RedTwin ? "smug eyes" : "happy eyes");
                 em.mouthOverride.SetEvent("smile mouth");
-                if (_moods.TryGetValue(g, out var m)) { m.showing = true; m.clearAt = Time.time + 3f; }
+                if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();   // (no mood yet: one that clears the face again)
+                m.showing = true; m.clearAt = Time.time + 3f;
             }
             catch { }
             AmuletGrowth(g);
@@ -297,7 +298,7 @@ namespace LFPoke
             var old = GUI.color;
             var c = _shieldFillColor; c.a = 0.55f * k;
             GUI.color = c;
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
             GUI.color = old;
         }
     }

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.8.1 – softer landings
+
+Tested against LethalFantasy beta 1.0.3.
+
+Mostly polish and fixes after 0.8.0 – plus a few new secrets for the patient.
+
+**New, if you look for it**
+
+- Red has opinions about her shoes. And about you hanging on to her foot.
+- Some places are warmer, and louder, than they look. Listen closely.
+- What she wears matters more than before. Not every outfit allows everything.
+- When she is done with you, she will tell you – in her own words.
+
+**Fixes and polish**
+
+- Darkening effects no longer cover the dialogue text or the pause menu
+  (better for anyone playing without voices).
+- In someone's hand you can only reach the one who holds you, not her sister
+  in the background. No touching from across the room either.
+- Scenes no longer overlap or start on top of each other, and no longer carry
+  over into the next lobby visit.
+- An annoyed character no longer forgives you just because you changed position.
+- Blushing builds up and fades more naturally.
+- Skirts are solid again.
+- Faces no longer get stuck on an old expression after a conversation.
+- No fake blink while her eyes are already closed in a laugh.
+- Shoes stay off as long as they should.
+- Fewer stuck states, steadier camera, safer error handling, and better
+  performance while touching legs.
+- Less per-frame work, for smoother frames.
+
 ## 0.8.0 – closer still
 
 Tested against LethalFantasy beta 1.0.3.

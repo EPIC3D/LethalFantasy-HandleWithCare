@@ -73,6 +73,7 @@ namespace LFPoke
         }
 
         internal static string LastDiag = "";
+        internal static bool Diag;   // the debug log is on: keep the diagnostics
         internal static float BreastShare = 0.3f;   // breast bones must move the spot at least this much
 
         /// <summary>The triangle's normal, turned toward the camera (winding doesn't matter).</summary>
@@ -86,17 +87,18 @@ namespace LFPoke
         internal static System.Func<bool> BeforePick;
         internal static System.Action AfterPick;
 
+        internal static System.Func<Giantess, Hit, bool> Allow;   // a veto on hits (e.g. in her cleavage only her chest is in reach)
         internal static bool Pick(Giantess g, Ray ray, out Hit hit)
         {
             bool shaped = BeforePick != null && BeforePick();
-            try { return PickNow(g, ray, out hit); }
+            try { return PickNow(g, ray, out hit) && (Allow == null || Allow(g, hit)); }
             finally { if (shaped) AfterPick?.Invoke(); }
         }
 
         private static bool PickNow(Giantess g, Ray ray, out Hit hit)
         {
             int nSmr = 0, nBounds = 0, nTris = 0;
-            var names = new System.Text.StringBuilder();
+            var names = Diag ? new System.Text.StringBuilder() : null;   // (the names list only for the debug log)
             hit = default;
             hit.distance = float.MaxValue;
             if (g == null) return false;
@@ -109,7 +111,7 @@ namespace LFPoke
                 nSmr++;
                 bool inBounds = smr.bounds.IntersectRay(ray);   // diagnostics only: bounds can be stale
                 if (inBounds) nBounds++;
-                names.Append(smr.name).Append(inBounds ? "+ " : "- ");
+                names?.Append(smr.name).Append(inBounds ? "+ " : "- ");
 
                 // Skin the mesh ourselves from the bones' current pose (exact world positions,
                 // independent of how the character is scaled).
@@ -146,7 +148,7 @@ namespace LFPoke
                 if (mr == null || !mr.enabled || !mf.gameObject.activeInHierarchy || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
                 nSmr++;
                 bool inBounds = mr.bounds.IntersectRay(ray);
-                names.Append(mf.name).Append(inBounds ? "+ " : "- ");
+                names?.Append(mf.name).Append(inBounds ? "+ " : "- ");
                 nBounds++;
                 var m2 = mf.transform.localToWorldMatrix;
                 mf.sharedMesh.GetVertices(_verts);
@@ -169,7 +171,7 @@ namespace LFPoke
                     }
                 }
             }
-            LastDiag = $"renderers={nSmr} boundsHit={nBounds} triangles={nTris} [{names}]";
+            if (Diag) LastDiag = $"renderers={nSmr} boundsHit={nBounds} triangles={nTris} [{names}]";
             return hit.distance < float.MaxValue;
         }
 

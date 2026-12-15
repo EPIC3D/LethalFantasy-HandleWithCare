@@ -41,9 +41,11 @@ namespace LFPoke
         };
 
         private float _solidOffUntil;
+        private readonly List<(Giantess, int)> _solidDrop = new List<(Giantess, int)>();
+        private readonly List<Collider> _solidOff = new List<Collider>();
         private void UpdateSolid()
         {
-            var drop = new List<(Giantess, int)>();
+            var drop = _solidDrop; drop.Clear();
             foreach (var k in _solid.Keys) if (k.Item1 == null) drop.Add(k);
             foreach (var k in drop) { if (_solid[k] != null) Destroy(_solid[k].gameObject); _solid.Remove(k); }
             var pl = PlayerDriver.LocalPlayer;
@@ -230,6 +232,36 @@ namespace LFPoke
         /// <summary>Her hat is on (shown): a pat on it doesn't reach her head.</summary>
         private bool HatBlocks(Giantess g, MeshPick.Hit h) => IsHat(h) && !(_hatG == g && _hatAway);
 
+        // a decoration skinned to her head (not the hat bone) but sitting on the hat: by name, size and place
+        private bool HatDecoOnHead(Renderer r)
+        {
+            var n = r.name.ToLowerInvariant();
+            if (n.Contains("hair") || n.Contains("face") || n.Contains("eye") || n.Contains("ear") || n.Contains("brow") || n.Contains("lash") || n.Contains("teeth") || n.Contains("tongue")) return false;
+            var head = _hatG.animator != null ? _hatG.animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (head == null) return false;
+            if (r is SkinnedMeshRenderer sm)
+            {
+                if (sm.bones == null || sm.bones.Length == 0) return false;
+                foreach (var b in sm.bones) if (b != null && !b.IsChildOf(head)) return false;   // only the head (and what hangs off it)
+            }
+            else if (!r.transform.IsChildOf(head)) return false;
+            if (r.bounds.size.magnitude > _hatR.bounds.size.magnitude * 1.2f) return false;
+            var hb = _hatR.bounds; hb.Expand(hb.size.magnitude * 0.2f);
+            return hb.Contains(r.bounds.center) && r.bounds.center.y > head.position.y;   // up on the hat, above her head
+        }
+
+        private static bool OnHatBoneOnly(Renderer r, Transform hat)
+        {
+            if (r is SkinnedMeshRenderer sm)
+            {
+                var bones = sm.bones; if (bones == null || bones.Length == 0) return sm.rootBone != null && sm.rootBone.IsChildOf(hat);
+                int used = 0;
+                foreach (var b in bones) { if (b == null) continue; if (!b.IsChildOf(hat)) return false; used++; }
+                return used > 0;
+            }
+            return r.transform.IsChildOf(hat);
+        }
+
         private void FindHatRenderer()
         {
             _hatR = null; _hatRs.Clear();
@@ -241,7 +273,16 @@ namespace LFPoke
                 if (!(n.StartsWith("hat") || n.Contains(" hat"))) continue;   // by name only (the body is skinned to the hat bone too)
                 _hatRs.Add(r); if (_hatR == null) _hatR = r;
             }
+            // her hat's own decorations (bow, flower…) go with it: only pieces that move with the hat bone alone –
+            // the bows and trims elsewhere on her body ride other bones and stay
+            if (_hatR != null && _hatBone != null)
+                foreach (var r in _hatG.GetComponentsInChildren<Renderer>(false))
+                {
+                    if (r is ParticleSystemRenderer || _hatRs.Contains(r)) continue;
+                    if (OnHatBoneOnly(r, _hatBone) || HatDecoOnHead(r)) _hatRs.Add(r);
+                }
             Log.LogInfo("[Hat] renderers: " + string.Join(", ", _hatRs.ConvertAll(x => x.name)));
+            if (_debug.Value) foreach (var r in _hatG.GetComponentsInChildren<Renderer>(false)) Log.LogInfo($"[Hat]   all: {r.name} size {r.bounds.size.magnitude:0.00}");
             var hd = _hatG.animator != null ? _hatG.animator.GetBoneTransform(HumanBodyBones.Head) : null;
             if (_hatR != null) { _hatSize = _hatR.bounds.extents.magnitude; _hatAt = hd != null ? hd.InverseTransformPoint(_hatR.bounds.center) : Vector3.zero; }
         }

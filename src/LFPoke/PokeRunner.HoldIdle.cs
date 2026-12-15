@@ -58,9 +58,13 @@ namespace LFPoke
         private static Giantess HolderNow()
         {
             int f = Time.frameCount;
+            // both Twins are marked "holding" while one of them has you: the one whose hand you're in
+            Giantess best = null; float bd = float.MaxValue; Vector3 me = PlayerDriver.GetPlayerPosition();
             foreach (var g in Active.Keys)
                 if (g != null && Plugin_Active.Poses.TryGetValue(g, out var p) && p == Pose.Hold
-                    && Plugin_Active.PoseFrame.TryGetValue(g, out int pf) && f - pf <= 3) return g;
+                    && Plugin_Active.PoseFrame.TryGetValue(g, out int pf) && f - pf <= 3)
+                { float d = HandDist(g, me); if (best == null || d < bd) { best = g; bd = d; } }
+            if (best != null) return best;
             if (Instance != null && Instance._debug.Value && Time.time > _holderLogAt)
             {
                 _holderLogAt = Time.time + 2f;
@@ -232,8 +236,8 @@ namespace LFPoke
             _softVignette ??= MakeSoftVignette();
             var old = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, a);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);   // twice: a deeper edge
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);   // twice: a deeper edge
             GUI.color = old;
         }
 

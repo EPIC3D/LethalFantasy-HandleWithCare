@@ -69,8 +69,17 @@ namespace LFPoke
                 g.expressionManager.mouthOverride.SetEvent("shy mouth");
                 m.showing = true;
                 m.clearAt = Time.time + _reactionSeconds.Value;
+                StartCoroutine(SurpriseThenEnjoy(g, m));
             }
             catch { }
+        }
+
+        /// <summary>The surprise is only a moment: then her eyes close and she enjoys it.</summary>
+        private System.Collections.IEnumerator SurpriseThenEnjoy(Giantess g, Mood m)
+        {
+            yield return new WaitForSeconds(0.6f);
+            if (g == null || LevelOf(m.annoyance) >= 3) yield break;
+            try { g.expressionManager.eyeOverride.SetEvent("happy eyes"); g.expressionManager.mouthOverride.SetEvent("shy mouth"); m.showing = true; m.clearAt = Time.time + _reactionSeconds.Value; } catch { }
         }
 
         /// <summary>A slow, gentle stroke: she blushes (while she isn't annoyed).</summary>
@@ -176,7 +185,12 @@ namespace LFPoke
             }
             // her tummy growls: at a random moment while you stroke it – only once (per lobby visit)
             // her tummy growls while you stroke it: the first time a big one (and she remarks on it, once), then smaller ones now and then
-            if (_growlOn.Value && Time.time >= _growlAt && IsTummy(g, _handsG == g ? _handsPartPoint : _lifeTouchPoint) && (_handsG != g || BareTummy(_handsMesh)))
+            if (_debug.Value && Time.time >= _growlAt)
+            {
+                Vector3 gp = _handsG == g ? _handsPartPoint : _lifeTouchPoint;
+                Log.LogInfo($"[Growl] check {g.dialogue?.character}: tummy={IsTummy(g, gp)} mesh='{_handsMesh}' bare={BareTummy(_handsMesh)} hands={_handsG == g} done={_growlDone} next in {Mathf.Max(0f, _growlNext - Time.time):0.0}s");
+            }
+            if (_growlOn.Value && Time.time >= _growlAt && IsTummy(g, _handsG == g ? _handsPartPoint : _lifeTouchPoint) && (_handsG != g || BareTummy(_handsMesh) || (_handsMesh ?? "").ToLowerInvariant().Contains("skirt")))   // (the other skirt sits higher: its waistband counts as her tummy too)
             {
                 _growlAt = Time.time + 3f;
                 if (UnityEngine.Random.value < (_growlDone ? 0.35f : 0.15f) && Time.time >= _growlNext)
@@ -216,14 +230,39 @@ namespace LFPoke
             FootEnjoyNote(g);   // pleasant: her foot shows it (Life)
             try
             {
-                g.expressionManager.eyeOverride.SetEvent(_gentleRun >= 2 ? "embarrased eyes" : "happy eyes");
-                g.expressionManager.mouthOverride.SetEvent(_gentleRun >= 2 ? "shy mouth" : "happy mouth");
+                // slow and pleasant for a while: eyes closed, enjoying it; otherwise relaxed, half-closed eyes and a soft smile
+                bool bliss = _gentleRun >= 2;
+                g.expressionManager.eyeOverride.SetEvent(bliss ? "happy eyes" : FootRelaxEyes);
+                g.expressionManager.mouthOverride.SetEvent(bliss ? "shy mouth" : "smile mouth");
                 m.showing = true;
                 m.clearAt = Time.time + _reactionSeconds.Value * 1.5f;
             }
             catch { }
             PlayTouch(FootKey, _footSound.Value);
+            // Red enjoys a good foot rub out loud now and then (not just a smile)
+            if (g.dialogue != null && g.dialogue.character == CharacterType.RedTwin && Time.time >= _footTalkAt)
+            {
+                _footTalkAt = Time.time + 25f;
+                var ls = Lines.For(CharacterType.RedTwin);
+                if (ls?.HeadpatHappy != null) Say(g, ls.HeadpatHappy, false);
+            }
         }
+        private float _footTalkAt;
+        // Debug (F7): cycle the eye expressions on the character you hold / are closest to – to find a look by name
+        private static readonly string[] EyeNames = { "happy eyes", "smug eyes", "shy eyes", "neutral tilt eyes", "embarrased eyes", "serious eyes", "sad eyes", "hurt eyes", "frown eyes", "laugh eyes", "shock eyes", "vore eyes", "cry eyes", "angry eyes", "mad eyes", "screaming eyes" };
+        private int _eyeTry = -1; private float _eyeTryAt = -99f;
+        private void EyeTryKey()
+        {
+            if (!_debug.Value || !Input.GetKeyDown(KeyCode.F7)) return;
+            Giantess g = null; float best = float.MaxValue; var pl = PlayerDriver.LocalPlayer;
+            foreach (var a in Active.Keys) { if (a == null) continue; float d = pl != null ? (a.transform.position - pl.transform.position).sqrMagnitude : 0f; if (HeldBy(a)) d = -1f; if (d < best) { best = d; g = a; } }
+            if (g == null) return;
+            _eyeTry = (_eyeTry + 1) % EyeNames.Length; _eyeTryAt = Time.time;
+            try { g.expressionManager.eyeOverride.SetEvent(EyeNames[_eyeTry]); if (_moods.TryGetValue(g, out var m)) { m.showing = true; m.clearAt = Time.time + 6f; } } catch { }
+            Log.LogInfo($"[Eyes] {g.dialogue?.character}: {EyeNames[_eyeTry]}");
+        }
+        internal string EyeTryLabel => Time.time - _eyeTryAt < 6f && _eyeTry >= 0 ? EyeNames[_eyeTry] : null;
+        private const string FootRelaxEyes = "smug eyes";   // the relaxed, half-lidded look
 
         // ---- little hearts at your hand while you stroke (the game's affection heart icon)
         private ParticleSystem _hearts;
@@ -442,7 +481,7 @@ namespace LFPoke
 
         private void MouthTapped(Giantess g)
         {
-            if (_mouthOpen || _zoom > 0f || g == null) return;
+            if (_mouthOpen || _zoom > 0f || g == null || _nestOn || _nestW > 0f || _nestStartAt > 0f) return;
             // The first pokes get her usual reaction (a warning); keep at it and she gets an idea.
             if (!HeldBy(g)) { Poke(g, false, pokeMouth: true); return; }   // free roam: no mouth scene (it's for when she holds you)
             _mouthTaps = Time.time - _mouthTapAt < 3f && _mouthTapG == g ? _mouthTaps + 1 : 1;
@@ -626,7 +665,7 @@ namespace LFPoke
                         // feet and legs are big on screen (a massage covers a lot of ground): a calm rub is allowed to travel further
                         float gentleLimit = _gentleSpeed.Value * (_strokeFoot ? 1.6f : 1f);
                         // Red sitting in the lobby, her feet and legs: forgiving like a headpat (only a real scrub tickles) – she's letting you earn her trust
-                        if (_strokeFoot && _strokeG.dialogue != null && _strokeG.dialogue.character == CharacterType.RedTwin && Plugin_Active.Poses.TryGetValue(_strokeG, out Pose rp) && rp == Pose.Free) gentleLimit *= 3f;
+                        if (_strokeFoot && _strokeG.dialogue != null && _strokeG.dialogue.character == CharacterType.RedTwin && Plugin_Active.Poses.TryGetValue(_strokeG, out Pose rp) && rp == Pose.Free && !(_life.TryGetValue(_strokeG, out var rl) && rl.trust >= 1f)) gentleLimit *= 3f;   // (only while you earn it: after that a quick rub tickles her again)
                         bool gentle = travel / took < gentleLimit;
                         if (_debug.Value && _strokeFoot) Log.LogInfo($"[Stroke] {_strokeG.dialogue?.character} {(_strokeLeg ? "leg" : "sole")}: speed {travel / took:F2} (gentle below {gentleLimit:F2}) -> {(gentle ? "gentle" : "hasty")}");
                         _lastStrokePat = Time.time;

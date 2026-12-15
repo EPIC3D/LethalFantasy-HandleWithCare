@@ -136,7 +136,8 @@ namespace LFPoke
                 else if (_swellInMission) { Log.LogInfo($"[Swell] back in the lobby from '{UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}' – swell {_swell:P0} reset"); _swellInMission = false; _swell = 0f; _swellHeld = 0f; _swellG = null; _swellMax = -1f; }
             }
             bool mommy = both && _kneadG != null && IsAkipo(_kneadG) && SettingsPref.GetAffectionTitlePref(CharacterType.Akipo) == SettingsPref.AffectionTitle.Mommy
-                         && Plugin_Active.Poses.TryGetValue(_kneadG, out Pose sp) && sp == Pose.Hug;
+                         && Plugin_Active.Poses.TryGetValue(_kneadG, out Pose sp) && sp == Pose.Hug
+                         && AkipoInNightgown(_kneadG);   // only her nightgown lets them swell
             if (mommy)
             {
                 _swellG = _kneadG;
@@ -145,6 +146,7 @@ namespace LFPoke
                 {
                     if (_swellMax < 0f) _swellMax = RollSwellMax();   // a new time: roll its max
                     _swell = Mathf.MoveTowards(_swell, 1f, Time.deltaTime / SwellSeconds);
+                    if (_swell >= 0.5f && !_akipoSwelled) { _akipoSwelled = true; Log.LogInfo("[Nest] Akipo's hug-nest open (swelled)"); }   // from now on (this lobby visit)
                 }
             }
             else _swellHeld = Mathf.Max(0f, _swellHeld - Time.deltaTime * 2f);

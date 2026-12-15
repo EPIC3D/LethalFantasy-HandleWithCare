@@ -389,13 +389,22 @@ namespace LFPoke
         private void OnGUI()
         {
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            bool paused = false; try { paused = PauseMenu.IsPaused; } catch { }
+            if (paused) { OverlayBegin(); OverlayEnd(); if (_hidPointer) { Cursor.visible = true; _hidPointer = false; } return; }   // (the canvas ones off too: the menu stays clear; and the real pointer back – our hand icon isn't drawn in the menu)   // the pause menu (Esc) is drawn by the game under IMGUI: none of our overlays over it
             DrawMoodPanel();
             DrawTouchDebug();
-            DrawBreathFog();
-            DrawSqueeze(); DrawShieldFill(); DrawUnderSkirt();
-            DrawSlime();
-            if (_blackout > 0f) DrawClosingDark(Mathf.Clamp01(_blackout));
-            else DrawNestDark();
+            OverlayBegin();   // the full-screen overlays: under the dialogue box when possible
+            try
+            {
+                DrawBreathFog();
+                DrawSqueeze(); DrawShieldFill(); DrawUnderSkirt();
+                DrawSlime();
+                if (_blackout > 0f) DrawClosingDark(Mathf.Clamp01(_blackout));
+                else DrawNestDark();
+            }
+            catch (System.Exception e) { LogOnceErr("overlay", e); }
+            finally { OverlayEnd(); }
+            if (EyeTryLabel != null) { var oc = GUI.color; GUI.color = Color.yellow; GUI.Label(new Rect(20, 20, 400, 30), "F7 eyes: " + EyeTryLabel); GUI.color = oc; }
             bool free = Cursor.lockState != CursorLockMode.Locked;
             bool kL = _kneadW > 0.05f, kR = _kneadW2 > 0.05f;
             if (_nestOn && _kneadG == _nestG) { bool t = kL; kL = kR; kR = t; }   // buttons swapped in the nest
@@ -533,16 +542,20 @@ namespace LFPoke
             m.clearAt = m.restClearAt = now + 0.5f;
         }
 
+        private readonly List<Giantess> _activeDrop = new List<Giantess>();
+        private readonly List<KeyValuePair<Giantess, Mood>> _moodsSnap = new List<KeyValuePair<Giantess, Mood>>();
         private void Update()
         {
             ApplyLiftCarry();
             int frame = Time.frameCount;
-            foreach (var g in Active.Where(kv => kv.Key == null || frame - kv.Value > 3).Select(kv => kv.Key).ToList())
-                Active.Remove(g);
+            _activeDrop.Clear();
+            foreach (var kv in Active) if (kv.Key == null || frame - kv.Value > 3) _activeDrop.Add(kv.Key);
+            foreach (var g in _activeDrop) Active.Remove(g);
 
 
             float now = Time.time;
-            foreach (var kv in _moods.ToList())
+            _moodsSnap.Clear(); _moodsSnap.AddRange(_moods);
+            foreach (var kv in _moodsSnap)
             {
                 var g = kv.Key; var m = kv.Value;
                 if (g == null) { _moods.Remove(g); continue; }
@@ -606,6 +619,10 @@ namespace LFPoke
                 Vector3 fe = PlayerDriver.GetPlayerPosition(); Vector3 dd = bestHit.point - fe;
                 if (ap != Pose.Free || new Vector2(dd.x, dd.z).magnitude <= _reach.Value + 0.5f) { AmuletClick(best, bestHit); return; }
             }
+            // hat, earring, her crotch: like the pendant, only within your reach in free roam
+            bool nearOk = best != null && (Plugin_Active.Poses.TryGetValue(best, out Pose np) && np != Pose.Free
+                || new Vector2((bestHit.point - PlayerDriver.GetPlayerPosition()).x, (bestHit.point - PlayerDriver.GetPlayerPosition()).z).magnitude <= _reach.Value + 0.5f);
+            if (best != null && !nearOk && !InHerSqueeze(best) && (IsEarring(bestHit) || HatBlocks(best, bestHit) || IsCrotch(best, bestHit))) return;
             if (best != null && IsEarring(bestHit)) { EarringClick(best, bestHit); return; }   // her earring: a tinkle and a glint
             if (best != null && HatBlocks(best, bestHit)) { HatClick(best); return; }   // her hat: clicks charge its magic, no pat through it
             if (best != null && best.dialogue != null && best.dialogue.character == CharacterType.RedTwin && (IsCrotch(best, bestHit) || InHerSqueeze(best))) { CrotchSqueeze(best); return; }   // (while her thighs hold you, any touch on her counts)   // between her legs, there: she squeezes you
@@ -657,6 +674,7 @@ namespace LFPoke
             {
                 if (_debug.Value) Log.LogInfo($"[Hit] foot covered ({ShoeName(best)}, mesh {bestHit.renderer}) -> no tickle");
                 if (freeRoam) CountFootPoke(best);
+                if (ShoeClick(best, bestHit.point)) return;   // Red: her shoes charge with magic and vanish, like her hat
                 if (!(_checkUI.Value && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()))
                 {
                     PlayGameSound(_shoeSound.Value);

@@ -757,7 +757,7 @@ namespace LFPoke
             try
             {
                 var shoe = g.variation?.currentShoeVariation;
-                if (shoe == null) return false;
+                if (shoe == null || ShoesAway(g)) return false;   // magicked off (Red): her feet are bare(-stockinged) for now
                 return shoe.shoeType != ShoeType.Bare && shoe.shoeType != ShoeType.Socks;
             }
             catch { return false; }
@@ -876,7 +876,7 @@ namespace LFPoke
 
         private static bool IsFootwear(string mesh)
         {
-            if (string.IsNullOrEmpty(mesh)) return false;
+            if (string.IsNullOrEmpty(mesh) || (_shoesAway && _shoeG != null)) return false;   // (shoes magicked off: nothing there to hit)
             string n = mesh.ToLowerInvariant();
             string[] open = { "leg", "feet", "foot", "body", "bare", "skin", "decal", "sock", "stocking", "tight", "pantyhose", "hose" };
             foreach (var k in open) if (n.Contains(k)) return false;

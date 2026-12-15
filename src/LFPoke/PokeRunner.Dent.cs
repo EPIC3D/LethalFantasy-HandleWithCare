@@ -215,11 +215,12 @@ namespace LFPoke
             return _sun != null ? -_sun.transform.forward : Vector3.up;
         }
 
+        private float _dentPickAt;
         private void UpdateDent()
         {
             if (_dentMat == null) return;
             bool pressing = _dentG != null && _strokeG == _dentG && _strokeLeg && Input.GetMouseButton(0);
-            if (pressing) { var cam = Camera.main; if (cam != null) PlaceDents(cam, single: false); }   // the hands slide along
+            if (pressing && Time.time >= _dentPickAt) { _dentPickAt = Time.time + 0.05f; var cam = Camera.main; if (cam != null) PlaceDents(cam, single: false); }   // the hands slide along (20 Hz: each pick skins her whole body)
             // A quick poke: a short press in and out. Held: stays pressed in.
             bool tap = _dentG != null && !pressing && Time.time - _dentStart < 0.18f;
             float target = pressing || tap ? 1f : 0f;

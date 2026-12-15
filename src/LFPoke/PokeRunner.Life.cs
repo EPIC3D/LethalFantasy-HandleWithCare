@@ -18,7 +18,7 @@ namespace LFPoke
             public Expression.BlushType blushSet = Expression.BlushType.None;
             public BodyPart hoverPrev; public float blinkCd;
             public bool earPrev; public float shrugAt = -99f, shrugSide, shrugCd, shrugLen = 0.7f, shrugAmp = 8f;
-            public float earW, earSideNow = 1f, heldW, pokeTenseUntil = -99f, prideW, prideSeen, footPullAt = -99f, footPullK, footPullAmp, footPullLast = -99f; public int footPullCount, enjoyZone; public float enjoyAt = -99f, enjoyInW, enjoyTopW; public bool enjoyLeft, liftLeft; public float liftW, liftSeen = -99f, spreadW; public bool hanging, hangSet; public float liftPeak, hangAt; public Vector3 hangFrom, hangGrip; public Vector3 hangLocal; public Vector3 spreadLF, spreadRF; public Collider skirt; public bool skirtLooked, skirtOff, clampHit; public float clampAt = -99f, clampUntil = -99f, clampW, depth; public bool prideOn, footPullLeft; public int crotchStrikes, clampMode; public float crotchLast = -99f, warnAt = -99f; public bool handOff, trustSaid; public float skirtFree, trust, trustSeen = -99f, trustCueAt; public int[] trustStep = new int[2]; public float[] trustProg = new float[2], thighProg = new float[2]; public bool[] thighDone = new bool[2]; public bool thighsDone; public float drainNext, skirtIn; public Renderer[] skirtRends;
+            public float earW, earSideNow = 1f, heldW, pokeTenseUntil = -99f, prideW, prideSeen, footPullAt = -99f, footPullK, footPullAmp, footPullLast = -99f; public int footPullCount, enjoyZone; public float enjoyAt = -99f, enjoyInW, enjoyTopW; public bool enjoyLeft, liftLeft; public float liftW, liftSeen = -99f, spreadW; public bool hanging, hangSet; public float liftPeak, hangAt; public Vector3 hangFrom, hangGrip; public Vector3 hangLocal; public Vector3 spreadLF, spreadRF; public Collider skirt; public float goalBlushUntil = -99f, blushLogAt; public bool skirtLooked, skirtOff, clampHit, clampHeld; public Vector3 clampPos; public float skirtOpenSeen = -99f; public float clampAt = -99f, clampUntil = -99f, clampW, depth; public bool prideOn, footPullLeft; public int crotchStrikes, clampMode; public float crotchLast = -99f, warnAt = -99f; public bool handOff, trustSaid; public float skirtFree, trust, trustSeen = -99f, trustCueAt; public int[] trustStep = new int[2]; public float[] trustProg = new float[2], thighProg = new float[2]; public bool[] thighDone = new bool[2]; public bool thighsDone; public float drainNext, skirtIn; public Renderer[] skirtRends;
             public float tension, pokeSeen = -99f, hunchAt = -99f, hunchLen = 1.2f, hunchCd;
         }
         private readonly Dictionary<Giantess, Life> _life = new Dictionary<Giantess, Life>();
@@ -27,12 +27,41 @@ namespace LFPoke
         /// <summary>Where your hand last touched her during a caress (from the stroke's own pick).</summary>
         private void NoteLifeTouch(Vector3 p) { _lifeTouchPoint = p; _lifeTouchAt = Time.time; }
 
+        // A finished (or interrupted) line can leave its face behind ("dialogue base/movement"), and that outranks every
+        // reaction we show: her face looks frozen. Once nobody's talking for a moment, clear what's left of it.
+        private float _dlgQuietSince = -1f;
+        private static System.Reflection.FieldInfo _dlgBaseF, _dlgMoveF;
+        private void UnstickDialogueFace()
+        {
+            var dm = DialogueManager.Instance;
+            if (dm == null || dm.IsInProgress) { _dlgQuietSince = -1f; return; }
+            if (_dlgQuietSince < 0f) _dlgQuietSince = Time.time;
+            if (Time.time - _dlgQuietSince < 1.5f) return;
+            var t = typeof(GiantessExpressionManager.ExpressionOverride);
+            _dlgBaseF ??= t.GetField("dialogueBase", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            _dlgMoveF ??= t.GetField("dialogueMovement", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            foreach (var g in Active.Keys)
+            {
+                var em = g != null ? g.expressionManager : null; if (em == null) continue;
+                for (int oi = 0; oi < 2; oi++)
+                {
+                    GiantessExpressionManager.ExpressionOverride o = oi == 0 ? (GiantessExpressionManager.ExpressionOverride)em.eyeOverride : em.mouthOverride;
+                    if (o == null) continue;
+                    bool b = !string.IsNullOrEmpty(_dlgBaseF?.GetValue(o) as string), mv = !string.IsNullOrEmpty(_dlgMoveF?.GetValue(o) as string);
+                    if (!b && !mv) continue;
+                    if (b) o.ClearDialogueBase();
+                    if (mv) o.ClearDialogueMovement();
+                    if (_debug.Value) Log.LogInfo($"[Face] {g.dialogue?.character}: a finished line's face was left on – cleared");
+                }
+            }
+        }
+
         private void UpdateLife()
         {
-            TextFade();
+            TextFade(); EyeTryKey();
             if (!InLobbyNow) { ClearLife(); NestReset(); return; }
-            GrowlTremble(); TummyTuck(); ListenHold(); UpdateNest(); UpdateLaunch(); WatchCrotchTouch(); StopChatter();
-            LogGround();
+            Safe("growl", _dGrowlTremble ??= GrowlTremble); Safe("tuck", _dTummyTuck ??= TummyTuck); Safe("listen", _dListenHold ??= ListenHold); Safe("nest", _dUpdateNest ??= UpdateNest); Safe("launch", _dUpdateLaunch ??= UpdateLaunch); Safe("crotch", _dWatchCrotchTouch ??= WatchCrotchTouch); Safe("chatter", _dStopChatter ??= StopChatter);
+            Safe("ground", _dLogGround ??= LogGround); Safe("dlgface", _dUnstickDialogueFace ??= UnstickDialogueFace);
             // gone from the lobby list (or destroyed): give back the blush we set, forget her
             if (_life.Count > Active.Count || _lifeSweep++ % 60 == 0)
             {
@@ -89,16 +118,24 @@ namespace LFPoke
             bool cross = m != null && LevelOf(m.annoyance) >= 3;
             if (caress && !cross)
             {
-                float rate = _strokeFace ? (_onEar ? 0.07f : 0.05f) : StrokingTummy(g) ? 0.05f : 0.025f;   // her tummy: as tender as her face
+                float rate = (_strokeFace ? (_onEar ? 0.07f : 0.05f) : StrokingTummy(g) ? 0.05f : 0.025f) * 0.5f;   // her tummy: as tender as her face (slow: the full blush is earned)
                 L.warmth = Mathf.Min(1.2f, L.warmth + Time.deltaTime * rate);
                 L.warmSeen = Time.time;
             }
-            else if (Time.time - L.warmSeen > 3f) L.warmth = Mathf.Max(0f, L.warmth - Time.deltaTime * (cross ? 0.08f : 0.02f));
+            else if (Time.time - L.warmSeen > 3f) L.warmth = Mathf.Max(0f, L.warmth - Time.deltaTime * (cross ? 0.08f : 0.04f));
             var want = Expression.BlushType.None;
             float h = L.blushSet == Expression.BlushType.None ? 0f : 0.05f;   // hysteresis: no flicker at a threshold
             if (L.warmth > 0.9f - h) want = Expression.BlushType.Max;
             else if (L.warmth > 0.55f - h) want = Expression.BlushType.Mid;
             else if (L.warmth > 0.25f - h) want = Expression.BlushType.Low;
+            if (Time.time < L.goalBlushUntil) want = Expression.BlushType.Max;
+            if (_debug.Value && Time.time >= L.blushLogAt && (em.overrideBlushType != Expression.BlushType.None || L.warmth > 0.2f))
+            {
+                L.blushLogAt = Time.time + 2f;
+                string eyeEv = "?", mouthEv = "?";
+                try { eyeEv = HarmonyLib.Traverse.Create(em.eyeOverride).Field("event").GetValue()?.ToString() ?? "-"; mouthEv = HarmonyLib.Traverse.Create(em.mouthOverride).Field("event").GetValue()?.ToString() ?? "-"; } catch { }
+                Log.LogInfo($"[Blush] {g.dialogue?.character}: override={em.overrideBlushType} ours={L.blushSet} want={want} warmth={L.warmth:0.00} goalFlash={(Time.time < L.goalBlushUntil)} eye={eyeEv} mouth={mouthEv}");
+            }
             if (want == L.blushSet && (want == Expression.BlushType.None || em.overrideBlushType == want)) return;
             // only ever write over our own value (a game event – the foot massage – sets its own)
             if (em.overrideBlushType != L.blushSet && em.overrideBlushType != Expression.BlushType.None) { if (_debug.Value && want > em.overrideBlushType) Log.LogInfo($"[Blush] {g.dialogue?.character}: game holds {em.overrideBlushType}, wanted {want}"); L.blushSet = Expression.BlushType.None; return; }
@@ -106,11 +143,22 @@ namespace LFPoke
             L.blushSet = want;
         }
 
+        private static bool EyesShut(Giantess g)
+        {
+            try
+            {
+                var e = (g.expressionManager.eyeOverride.GetOverride() ?? "").ToLowerInvariant();
+                return e.Contains("happy") || e.Contains("laugh") || e.Contains("sleep") || e.Contains("closed") || e.Contains("doze");
+            }
+            catch { return false; }
+        }
+
         // ---- your finger coming at her eye: she blinks (once, then not again for a moment)
         private void ApproachBlink(Giantess g, Life L)
         {
             var part = _strokeG == null && _pokeCenterG == g ? _pokePart : BodyPart.None;
             bool atEye = part == BodyPart.Eye || part == BodyPart.Glasses;
+            if (atEye && EyesShut(g)) atEye = false;   // eyes already closed in a smile / laugh: nothing to blink
             if (atEye && L.hoverPrev != BodyPart.Eye && L.hoverPrev != BodyPart.Glasses && Time.time >= L.blinkCd && !_blinkAt.ContainsKey(g))
             {
                 _blinkAt[g] = Time.time;
@@ -223,11 +271,14 @@ namespace LFPoke
         }
 
         // ---- Red, the first liked chest pokes: she proudly puts her chest out – and keeps it so until you annoy her
-        private void StartPride(Giantess g) { if (_life.TryGetValue(g, out var L)) { L.prideOn = true; L.prideSeen = Time.time; } }
+        private void StartPride(Giantess g) { if (IsAkipo(g) && !AkipoInNightgown(g)) return; /* Akipo: her nest (and the chest out with it) only in her nightgown */ if (_life.TryGetValue(g, out var L)) { L.prideOn = true; L.prideSeen = Time.time; } }
         private void Pride(Giantess g, Life L, Mood m)
         {
             if (L.prideOn && m != null && LevelOf(m.annoyance) >= 2) L.prideOn = false;   // only real annoyance ends it
-            L.prideW = Mathf.MoveTowards(L.prideW, L.prideOn ? 1f : 0f, Time.deltaTime * (L.prideOn ? 1.4f : 0.8f));
+            if (L.prideOn && IsAkipo(g) && !AkipoInNightgown(g)) L.prideOn = false;   // changed out of her nightgown
+            bool mouthScene = (_mouthG == g && (_mouthOpen || _zoom > 0f)) || (_dropping && HeldBy(g)) || (_eating && _mouthG == g);   // (also the gulp / eating scenes)   // her mouth scene: chest down for now (her head sits higher with it, the aim at her lips is off)
+            bool want = L.prideOn && !mouthScene;
+            L.prideW = Mathf.MoveTowards(L.prideW, want ? 1f : 0f, Time.deltaTime * (want ? 1.4f : 0.8f));
             if (L.prideW <= 0f) return;
             float k = Mathf.SmoothStep(0f, 1f, L.prideW);
             var chest = g.animator.GetBoneTransform(HumanBodyBones.UpperChest) ?? g.animator.GetBoneTransform(HumanBodyBones.Chest);
@@ -464,7 +515,7 @@ namespace LFPoke
             var pl = PlayerDriver.LocalPlayer;
             // her leg (its solid capsule) has already come up under you: let you through it for this one move, or the
             // controller would push you out of it in jerks
-            var off = new List<Collider>();
+            var off = _solidOff; off.Clear();
             foreach (var c in _solid.Values) if (c != null && c.enabled) { c.enabled = false; off.Add(c); }
             try { if (pl != null && !pl.footGrabbed) pl.controller.m_CharacterController.Move(_liftCarry); } catch { }
             foreach (var c in off) c.enabled = true;
@@ -571,7 +622,7 @@ namespace LFPoke
             // the further in you come (toward her thighs), the wider she opens
             // trust: earned with a foot massage, lost when she's annoyed (and it fades if you leave her alone a long while)
             _moods.TryGetValue(g, out var tm);
-            if (tm != null && LevelOf(tm.annoyance) >= 2) { if (L.trustStep[0] + L.trustStep[1] > 0 || L.trustProg[0] + L.trustProg[1] > 0f) Log.LogInfo("[Trust] Red is annoyed: trust gone"); L.trust = 0f; L.trustStep[0] = L.trustStep[1] = 0; L.trustProg[0] = L.trustProg[1] = 0f; L.thighProg[0] = L.thighProg[1] = 0f; L.thighDone[0] = L.thighDone[1] = false; L.thighsDone = false; }
+            if (tm != null && LevelOf(tm.annoyance) >= 2 && Time.time - L.warnAt > 30f && L.clampMode == 0 && L.clampW <= 0f /* her crotch warning: she stays open a while – touch again and she squeezes */) { if (L.trustStep[0] + L.trustStep[1] > 0 || L.trustProg[0] + L.trustProg[1] > 0f) Log.LogInfo("[Trust] Red is annoyed: trust gone"); L.trust = 0f; L.trustStep[0] = L.trustStep[1] = 0; L.trustProg[0] = L.trustProg[1] = 0f; L.thighProg[0] = L.thighProg[1] = 0f; L.thighDone[0] = L.thighDone[1] = false; L.thighsDone = false; }
             // (it never fades on its own: only annoying her takes it away)
             if (between && L.trust >= 1f) HoldFidgets(g);   // you're in: no new fidget gets in the way of her opening
             float wantS = between && L.trust >= 1f && Time.time >= L.clampUntil + 20f && (L.spreadW > 0f || (!Fidgeting(g) && !LiftingFoot(g))) ? Mathf.Lerp(0.6f, 1.8f, depth) : 0f;   // after a squeeze: no more opening for a while
@@ -587,7 +638,7 @@ namespace LFPoke
             float inT = L.clampMode == 2 ? 0.12f : L.clampMode == 3 ? 2.5f : 1.5f;
             L.clampW = Mathf.MoveTowards(L.clampW, clamp ? 1f : 0f, Time.deltaTime * (clamp ? 1f / inT : 0.5f));
             if (clamp) ClampTick(g, L);
-            else if (L.clampW <= 0f) L.clampMode = 0;
+            else { L.clampHeld = false; if (L.clampW <= 0f) L.clampMode = 0; }
             UnderSkirt(g, L, between);
             if (L.spreadW <= 0f && L.clampW <= 0f && Time.time - L.warnAt > 0.9f) return;
             float w = L.spreadW <= 1f ? Mathf.SmoothStep(0f, 1f, L.spreadW) : L.spreadW;   // (eased from rest; beyond 1 it follows directly)
@@ -619,9 +670,9 @@ namespace LFPoke
             _softVignette ??= MakeSoftVignette();
             var old = GUI.color;
             GUI.color = new Color(0.03f, 0.01f, 0.02f, _skirtDark * 0.65f);   // an overall dimming…
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = new Color(0f, 0f, 0f, _skirtDark);                     // …deeper at the edges
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
             GUI.color = old;
         }
 
@@ -642,7 +693,10 @@ namespace LFPoke
 
         // Red's lines (the game's own voiced ones) for her leg lift, opening her legs, and shutting them on you
         private static readonly (string key, DialogueExpression e)[] RedLiftLines = {
-            ("REDTWIN_DIALOGUE_ATTACK_STOMP_CAUGHT_5", DialogueExpression.Smug), ("REDTWIN_DIALOGUE_ATTACK_STOMP_START_1", DialogueExpression.Smug) };
+            ("REDTWIN_DIALOGUE_ATTACK_STOMP_CAUGHT_5", DialogueExpression.Smug), ("REDTWIN_DIALOGUE_ATTACK_STOMP_START_1", DialogueExpression.Smug),
+            ("REDTWIN_DIALOGUE_HOUSE_ATTACK_TIMEUP_1_2", DialogueExpression.Smug),      // Ooo~ what's this? My foot is casually drifting above you
+            ("REDTWIN_DIALOGUE_ATTACK_STOMP_START_3", DialogueExpression.Smug),         // Order up, big sexy foot…
+            ("REDTWIN_DIALOGUE_QUESTION_KEEPUP_A_1_4", DialogueExpression.Smile) };      // Either in my hand, or with you desperately clinging to my foot
         private static readonly (string key, DialogueExpression e)[] RedSpreadLines = {
             ("REDTWIN_DIALOGUE_ATTACK_STOMP_START_2", DialogueExpression.Smug), ("REDTWIN_DIALOGUE_LEVELSTART_DAWN_REPEAT100_1_2", DialogueExpression.Smile),
             ("REDTWIN_DIALOGUE_IDLE_STARING_1", DialogueExpression.Smug), ("REDTWIN_DIALOGUE_IDLE_STARING_2", DialogueExpression.Smug),
@@ -794,6 +848,20 @@ namespace LFPoke
         private void ClampTick(Giantess g, Life L)
         {
             var pl = PlayerDriver.LocalPlayer; if (pl == null) return;
+            // caught between her thighs: you can't walk out – only a new touch (she snaps, and throws you) or the end of it frees you
+            if (!(L.clampMode == 2 && L.clampHit) && !pl.footGrabbed)
+            {
+                Vector3 now = pl.transform.position;
+                if (!L.clampHeld) { L.clampHeld = true; L.clampPos = now; }
+                Vector3 back = L.clampPos - now; back.y = Mathf.Min(0f, back.y);   // (gravity still works: never lifted)
+                if (back.sqrMagnitude > 1e-6f)
+                {
+                    var off = _solidOff; off.Clear();
+                    foreach (var c in _solid.Values) if (c != null && c.enabled) { c.enabled = false; off.Add(c); }
+                    try { pl.controller.m_CharacterController.Move(back); } catch { }
+                    foreach (var c in off) c.enabled = true;
+                }
+            }
             if (L.clampMode == 2)
             {
                 if (L.clampHit || L.clampW < 1f) return;
@@ -984,13 +1052,19 @@ namespace LFPoke
                 foreach (var c in g.GetComponentsInChildren<Collider>(true)) if (c.name == "Skirt Collider") { L.skirt = c; break; }
             }
             if (L.skirt == null) return;
-            bool near = L.spreadW > 0f || L.clampW > 0f || Time.time < L.skirtFree;
+            // the game's skirt collider stays on – except Red with her legs open (you get in between); after she closes
+            // them it stays off until you're out from under her skirt (never trapped inside it)
+            bool red = g.dialogue != null && g.dialogue.character == CharacterType.RedTwin;
+            bool open = red && (L.spreadW > 0f || L.clampW > 0f || Time.time < L.skirtFree);
+            if (open) L.skirtOpenSeen = Time.time;
+            bool near = open;
             var pl = PlayerDriver.LocalPlayer;
-            if (!near && pl != null)
+            if (!near && red && L.skirtOff && pl != null)
             {
                 var b = L.skirt.bounds; Vector3 pp = pl.transform.position, c = b.center;
                 Vector2 d = new Vector2(pp.x - c.x, pp.z - c.z);
-                near = d.magnitude < b.extents.x * 1.3f && pp.y < b.max.y;
+                bool under = d.magnitude < b.extents.x * 1.3f && pp.y < b.max.y;
+                near = under || Time.time - L.skirtOpenSeen < 1.5f;   // still under it (or just closed): stays off
             }
             if (L.skirt.enabled == near) { L.skirt.enabled = !near; L.skirtOff = near; }
         }
@@ -1072,7 +1146,7 @@ namespace LFPoke
         {
             if (what == "Head" || what == "Face" || what == "ear") AmuletEarn(g, what);   // the Twins' crystal fills with her pleasure
             PlayGameSoundPitch(SoundType.EnchantmentFinalCall, 1f, 1.2f);
-            if (g != null && _life.TryGetValue(g, out var L)) { L.warmth = Mathf.Max(L.warmth, 1f); L.warmSeen = Time.time + 3f; }   // full blush, held a few seconds before it fades
+            if (g != null && _life.TryGetValue(g, out var L)) { L.goalBlushUntil = Time.time + 3f; }   // a flash of full blush for a moment – then back to how warm she really is (her warmth itself builds slowly)
             Log.LogInfo($"[Goal] {g?.dialogue?.character}: {what} done");
         }
 

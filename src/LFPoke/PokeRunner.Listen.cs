@@ -69,7 +69,7 @@ namespace LFPoke
             bool on = _listenG != null && _listenOn;
             _listenW = Mathf.MoveTowards(_listenW, on ? 1f : 0f, Time.deltaTime * (on ? 1f / 0.7f : 1f / 0.6f));
             ListenArms(_listenW > 0f || _nestW > 0f);
-            if (!on && _listenW <= 0f) { ListenHeartOff(); _listenG = null; if (_listenLoop != null && _listenLoop.isPlaying) _listenLoop.Stop(); return; }
+            if (!on && _listenW <= 0f) { if (!_nestHeartOn) ListenHeartOff(); _listenG = null; if (_listenLoop != null && _listenLoop.isPlaying) _listenLoop.Stop(); return; }
             var g = _listenG;
             if (g == null) return;
 
@@ -94,7 +94,7 @@ namespace LFPoke
                 PlayGrowl(false);
             }
             if (on || _listenCand != null) { MarkBusy(g); HoldFidgets(g); }   // no idle animation while you listen
-            ListenHeart(g);
+            ListenHeart(g, _listenW, -1f);
         }
 
         /// <summary>Called late (after the player moved): you stay pressed against her belly.</summary>
@@ -160,23 +160,31 @@ namespace LFPoke
             if (_hbLub == null) _hbLub = _hbDub = MakeThump();
         }
 
-        private void ListenHeart(Giantess g)
+        private void ListenHeart(Giantess g, float weight, float pan, float bpmAdd = 0f, Transform from = null)
         {
             FindHeartClips();
             if (_hbSrc == null)
             {
                 var go = new GameObject("LFPokeHeart"); DontDestroyOnLoad(go);
-                _hbSrc = go.AddComponent<AudioSource>(); _hbSrc.playOnAwake = false; _hbSrc.spatialBlend = 0f; _hbSrc.panStereo = -1f; _hbSrc.dopplerLevel = 0f;
+                _hbSrc = go.AddComponent<AudioSource>(); _hbSrc.playOnAwake = false; _hbSrc.spatialBlend = 0f; _hbSrc.dopplerLevel = 0f;
                 _hbLp = go.AddComponent<AudioLowPassFilter>(); _hbLp.cutoffFrequency = 420f;   // through her: deep and dull
             }
+            _hbSrc.panStereo = pan;   // tummy listen: your left ear on her
+            if (from != null)
+            {
+                // between her breasts: it comes from inside her chest (3D, no fall-off over the short way)
+                _hbSrc.transform.position = from.position;
+                _hbSrc.spatialBlend = 1f; _hbSrc.rolloffMode = AudioRolloffMode.Linear; _hbSrc.minDistance = 500f; _hbSrc.maxDistance = 1000f; _hbSrc.spread = 60f;
+            }
+            else _hbSrc.spatialBlend = 0f;
             // her pace: calm ~62, warmer (blushing) faster, annoyed faster still – easing, no jump
             _moods.TryGetValue(g, out var m); _life.TryGetValue(g, out var L);
             int lvl = m != null ? LevelOf(m.annoyance) : 0;
-            float want = 62f + 18f * Mathf.Clamp01(L != null ? L.warmth : 0f) + 9f * lvl + (lvl >= 4 ? 12f : 0f);
+            float want = 62f + 18f * Mathf.Clamp01(L != null ? L.warmth : 0f) + 9f * lvl + (lvl >= 4 ? 12f : 0f) + bpmAdd;
             _hbBpm = _hbBpm <= 0f ? want : Mathf.MoveTowards(_hbBpm, want, Time.deltaTime * 4f);
             float beat = 60f / _hbBpm;
             _hbT += Time.deltaTime;
-            float vol = Mathf.SmoothStep(0f, 1f, _listenW) * (0.7f + 0.1f * lvl);
+            float vol = Mathf.SmoothStep(0f, 1f, weight) * (0.7f + 0.1f * lvl);
             if (!_hbDubNext && _hbT >= beat * 0.62f) { _hbT -= beat * 0.62f; _hbDubNext = true; _hbSrc.pitch = 0.9f; _hbSrc.PlayOneShot(_hbLub, vol); }
             else if (_hbDubNext && _hbT >= beat * 0.38f) { _hbT -= beat * 0.38f; _hbDubNext = false; _hbSrc.pitch = 0.95f; if (_hbDub != _hbLub) _hbSrc.PlayOneShot(_hbDub, vol * 0.8f); }
         }

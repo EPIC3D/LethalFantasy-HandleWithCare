@@ -21,7 +21,9 @@ namespace LFPoke
             MarkBusy(g);   // any touch: her idle fidget waits
             WakeUp(g);
             if (chest && !butt) StartPeek(g);
-            if (chest && !butt && IsAkipo(g) && Plugin_Active.Poses.TryGetValue(g, out Pose hugP) && hugP == Pose.Hug) NestPoke(g);   // Akipo, hugging you: enough chest pokes and she tucks you in
+            bool akipoHug = chest && !butt && IsAkipo(g) && Plugin_Active.Poses.TryGetValue(g, out Pose hugP) && hugP == Pose.Hug && _akipoSwelled;   // Akipo, hugging you: her nest only once her swell has happened
+            bool inHug = IsAkipo(g) && Plugin_Active.Poses.TryGetValue(g, out Pose hp2) && hp2 == Pose.Hug;
+            if (inHug && chest && !butt && !_akipoSwelled) Log.LogInfo($"[Nest] hug chest poke: no nest yet – swell {_swell:P0} (needs 50%)");
             if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
             var ch = g.dialogue != null ? g.dialogue.character : CharacterType.None;
             m.affection = AffectionOf(ch);
@@ -33,7 +35,10 @@ namespace LFPoke
             if (pokeEye) { StartCoroutine(SoreEyeFace(g)); Squint(g, _strokeHitPoint != Vector3.zero ? _strokeHitPoint : _tapPoint, power); }
 
             // Warmed up patiently: Red (and, with far more care, Blue) welcome your touch on her chest – Red even on her butt, last.
-            if (chest && !butt && ChestWelcome(m, ch, HeldBy(g))) { m.pleasedAt = Time.time; IntimateLiked(g, m, false); if (HeldBy(g)) NestPoke(g); return; }
+            // Akipo out of her nightgown (no nest to come of it): her chest is welcome only for a few pokes in a row
+            bool akipoShort = chest && !butt && IsAkipo(g) && !AkipoInNightgown(g);
+            bool LikedStill() { if (Time.time - m.likedAt > _fondForget.Value) m.likedPokes = 0; m.likedAt = Time.time; return ++m.likedPokes <= _fondPokes.Value; }
+            if (chest && !butt && ChestWelcome(m, ch, HeldBy(g)) && (!akipoShort || LikedStill())) { m.pleasedAt = Time.time; IntimateLiked(g, m, false); if ((HeldBy(g) && !inHug) || akipoHug) NestPoke(g); return; }
             if (butt && ButtWelcome(m, ch)) { m.pleasedAt = Time.time; IntimateLiked(g, m, true); return; }
 
             // Red, when fond of you: chest pokes please her instead of annoying her.
@@ -48,7 +53,9 @@ namespace LFPoke
             float gain = (pokeEye ? pers.facePerPoke * 22.5f : pokeMouth ? pers.facePerPoke * 1.2f : butt ? pers.buttGain : chest ? pers.chestPerPoke * (_chestAnnoyance.Value / 2f) : pers.facePerPoke) / (1f + _affPatience.Value * PatienceAffection(g.dialogue != null ? g.dialogue.character : CharacterType.None, m.affection))
                          * (ShrunkNow ? 2f : 1f);   // tiny pokes are hard to notice: they add up faster
             bool motherChest = chest && !butt && IsAkipo(g) && SettingsPref.GetAffectionTitlePref(CharacterType.Akipo) == SettingsPref.AffectionTitle.Mommy;
-            if (motherChest && !(Plugin_Active.Poses.TryGetValue(g, out Pose mp) && mp == Pose.Hug))
+            if (motherChest && LevelOf(m.annoyance) >= 2) motherChest = false;   // already annoyed with you: no motherly pass – it adds up (and gets you put down)
+            if (motherChest && akipoHug) NestPoke(g);   // her child, in her hug, once she's swelled: tucked in without warming up
+            if (motherChest && (akipoShort || !(Plugin_Active.Poses.TryGetValue(g, out Pose mp) && mp == Pose.Hug)))   // (in a hug: no limit – in her nightgown)
             {
                 // her child: it only makes her blush – for a few pokes; then even a mother has had enough (in a hug: no limit)
                 if (Time.time - m.likedAt > _fondForget.Value) m.likedPokes = 0;
@@ -99,6 +106,7 @@ namespace LFPoke
             m.madPokes = lvl >= 4 ? m.madPokes + 1 : 0;
             // holding you and mad: first she squeezes your shield (down to 20%) – only then she puts you away
             bool squeezeFirst = _squeeze.Value && _fingerCage.Value && HolderNow() == g && !_shieldPopped && m.madPokes < _dropAfter.Value + 6;   // (never forever: a few pokes more at most)
+            if (_nestOn && _nestG == g) m.madPokes = 0;   // tucked in her cleavage: she doesn't throw you out of there
             if (_dropEnabled.Value && !_dropping && m.madPokes >= _dropAfter.Value && !squeezeFirst)
             {
                 m.madPokes = 0;
@@ -825,9 +833,9 @@ namespace LFPoke
             var old = GUI.color;
             _softVignette ??= MakeSoftVignette();
             GUI.color = new Color(1f, 1f, 1f, 0.3f * ramp);   // a soft dark edge under the mist (steady, not breathing)
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
             GUI.color = new Color(1f, 1f, 1f, a);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _fogTex, ScaleMode.StretchToFill);
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), _fogTex, ScaleMode.StretchToFill);
             GUI.color = old;
         }
 
@@ -904,13 +912,13 @@ namespace LFPoke
             // Whole pixels, and the black outside overlaps the ring a little: no seams.
             float x0 = Mathf.Round((w - size) / 2f), y0 = Mathf.Round((h - size) / 2f), sz = Mathf.Round(size);
             var rc = new Rect(x0, y0, sz, sz);
-            if (sz > 1f) GUI.DrawTexture(rc, _vignette);
+            if (sz > 1f) ODraw(rc, _vignette);
             const float o = 3f;
-            if (rc.yMin > 0f) GUI.DrawTexture(new Rect(0, 0, w, rc.yMin + o), _black);
-            if (rc.yMax < h) GUI.DrawTexture(new Rect(0, rc.yMax - o, w, h - rc.yMax + o), _black);
-            if (rc.xMin > 0f) GUI.DrawTexture(new Rect(0, 0, rc.xMin + o, h), _black);
-            if (rc.xMax < w) GUI.DrawTexture(new Rect(rc.xMax - o, 0, w - rc.xMax + o, h), _black);
-            if (p >= 0.999f) GUI.DrawTexture(new Rect(0, 0, w, h), _black);
+            if (rc.yMin > 0f) ODraw(new Rect(0, 0, w, rc.yMin + o), _black);
+            if (rc.yMax < h) ODraw(new Rect(0, rc.yMax - o, w, h - rc.yMax + o), _black);
+            if (rc.xMin > 0f) ODraw(new Rect(0, 0, rc.xMin + o, h), _black);
+            if (rc.xMax < w) ODraw(new Rect(rc.xMax - o, 0, w - rc.xMax + o, h), _black);
+            if (p >= 0.999f) ODraw(new Rect(0, 0, w, h), _black);
         }
 
         /// <summary>Her mouth opens, you are pulled in… and everything goes dark. The lobby comes after.</summary>

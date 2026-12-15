@@ -167,7 +167,7 @@ namespace LFPoke
         [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.ToggleAccessoryString))]
         [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.RepairMeshes))]
         [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.Setup))]
-        static void OutfitChanged() { try { PokeRunner.ForgetOutfit(); } catch { } }
+        static void OutfitChanged() { try { PokeRunner.ShoesOutfitChanged(); PokeRunner.ForgetOutfit(); } catch { } }
 
         private static float ShrunkClimbK()
         {

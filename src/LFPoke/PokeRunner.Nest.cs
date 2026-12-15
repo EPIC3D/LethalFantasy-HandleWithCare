@@ -19,19 +19,101 @@ namespace LFPoke
         private float _nestSavedFov;
 
         /// <summary>Out of the lobby: no nest, no darkness left over.</summary>
+        private bool _nestHeartOn;
+        private float _nestShallow, _nestInAt;
+        // outfits you can't slip into: Akipo in anything but her nightgown, the Twins in the underboob top
+        private static bool AkipoInNightgown(Giantess g)
+        {
+            try { return g?.variation?.currentOutfitVariation?.outfitType == OutfitType.Nightgown; } catch { return false; }
+        }
+        private bool NestNoSink
+        {
+            get
+            {
+                try
+                {
+                    var t = _nestG?.variation?.currentOutfitVariation?.outfitType;
+                    if (t == null) return false;
+                    return IsAkipo(_nestG) ? t != OutfitType.Nightgown : t == OutfitType.Underboob;
+                }
+                catch { return false; }
+            }
+        }
+        // Akipo: as you slip in, her breasts leave the view – both buttons held is enough then, no aim needed
+        private bool AkipoBlindKnead => _nestOn && _nestHug && _nestG != null && Input.GetMouseButton(0) && Input.GetMouseButton(1);
+        private static Transform NestHeartBone(Giantess g)
+        {
+            try { var a = g.animator; return a == null ? null : a.GetBoneTransform(HumanBodyBones.UpperChest) ?? a.GetBoneTransform(HumanBodyBones.Chest); }
+            catch { return null; }
+        }
+        private bool _nestHug;   // tucked in from a hug: the view turns round (you face her in a hug)
+        private bool _akipoSwelled;   // Akipo's hug-nest opens only after her swell reached full (this lobby visit)
         private void NestReset()
         {
+            _akipoSwelled = false;
+            _amuletGrow.Clear();   // (never a stale growth veto on her)
             if (!_nestOn && _nestW <= 0f && _nestDark <= 0f && _nestStartAt < 0f && _nestG == null) return;
-            _nestOn = false; _nestW = 0f; _nestDark = 0f; _nestSlip = 0f; _nestSlipAt = -1f; _nestStartAt = -1f; _nestG = null; _nestYaw = _nestPitch = 0f;
+            _nestOn = false; _nestWasOn = false; _nestW = 0f; _nestDark = 0f; _nestSlip = 0f; _nestSlipAt = -1f; _nestStartAt = -1f; _nestG = null; _nestYaw = _nestPitch = 0f;
         }
 
         /// <summary>Kneading is only for in here: a held Twin, you tucked between her breasts.</summary>
+        // Nested between her breasts: her (far-off) legs, other characters – all out of reach; only her two breasts.
+        private bool NestAllowsHit(Giantess g, MeshPick.Hit h)
+        {
+            if (_eating) return false;   // swallowed / in the gulp: nothing out there is in reach
+            if (_mouthOpen || _zoom > 0f) return false;
+            if (g != null && _amuletGrow.ContainsKey(g) && !IsAmulet(h) && h.part != BodyPart.Mouth) return false;   // (her mouth stays open for the vore tease)   // grown by her pendant: hands off till she's back to her size (the pendant may still stack it)   // the vore / mouth zoom scene runs on its own: no touching till it's over
+            if (_nestOn && _nestG != null)
+                return h.part != BodyPart.Foot && h.part != BodyPart.Leg;   // only her far-off legs are out of reach from in there
+            // held / posed by someone: the others (far off) are out of reach – as on hover
+            Giantess holder = null;
+            int fr = Time.frameCount;
+            // only a pose marked just now (an earlier one can linger); two at once (both Twins marked while one holds
+            // you): the one whose hand you are in
+            float hd = float.MaxValue; Vector3 me = PlayerDriver.GetPlayerPosition();
+            foreach (var kv in Plugin_Active.Poses)
+                if (kv.Key != null && kv.Value != Pose.Free && Active.ContainsKey(kv.Key)
+                    && Plugin_Active.PoseFrame.TryGetValue(kv.Key, out int pf) && fr - pf <= 3)
+                {
+                    float d = HandDist(kv.Key, me);
+                    if (holder == null || d < hd) { holder = kv.Key; hd = d; }
+                }
+            return holder == null || g == holder;
+        }
+
+        private static bool NearHerBreasts(Giantess g, Vector3 p)
+        {
+            try
+            {
+                var o = g.variation?.currentOutfitVariation; if (o == null || o.Breast_L == null || o.Breast_R == null) return false;
+                Vector3 l = BreastPos(o.Breast_L), r = BreastPos(o.Breast_R); float d = Vector3.Distance(l, r);
+                return Vector3.Distance(p, l) < d * 0.9f || Vector3.Distance(p, r) < d * 0.9f;
+            }
+            catch { return false; }
+        }
+
+        private static float HandDist(Giantess g, Vector3 p)
+        {
+            try
+            {
+                var an = g.animator; if (an == null) return float.MaxValue;
+                float d = float.MaxValue;
+                var lh = an.GetBoneTransform(HumanBodyBones.LeftHand); if (lh != null) d = Mathf.Min(d, (lh.position - p).sqrMagnitude);
+                var rh = an.GetBoneTransform(HumanBodyBones.RightHand); if (rh != null) d = Mathf.Min(d, (rh.position - p).sqrMagnitude);
+                if (d == float.MaxValue) d = (g.transform.position - p).sqrMagnitude;
+                return d;
+            }
+            catch { return float.MaxValue; }
+        }
+
         private bool TwinKneadOpen(Giantess g) => g != null && _nestOn && _nestG == g && _nestW > 0.5f && TwinChestOpen(g);
 
         /// <summary>A welcomed chest poke while she holds you: enough of them and she tucks you in.</summary>
         private void NestPoke(Giantess g)
         {
-            if (_nestOn || _nestW > 0f || _nestStartAt > 0f || !NestChestOpen(g)) return;
+            if (IsAkipo(g) && !AkipoInNightgown(g)) return;   // Akipo: only in her nightgown
+            if (_moods.TryGetValue(g, out var nm) && LevelOf(nm.annoyance) >= 2) { _nestPokes = 0; return; }   // annoyed with you: no tucking in (and the count starts over)
+            if (_nestOn || _nestW > 0f || _nestStartAt > 0f || _mouthOpen || _zoom > 0f || _eating || _dropping || !NestChestOpen(g)) return;
             if (_nestPokeG != g) { _nestPokeG = g; _nestPokes = 0; }
             if (++_nestPokes < NestPokesNeeded) return;
             _nestPokes = 0; _nestG = g; _nestStartAt = Time.time + 0.6f;
@@ -62,12 +144,12 @@ namespace LFPoke
         private System.Collections.IEnumerator NestJoke()
         {
             yield return new WaitForSeconds(2.5f);
-            yield return WaitTalkFree();
+            yield return WaitTalkFree(); if (!InLobbyNow) yield break;
             Log.LogInfo("[Nest] twin joke");
             SayIdle(CharacterType.BlueTwin, new[] { ("BLUETWIN_DIALOGUE_TITLE_RANDOM_20_2_B", DialogueExpression.Glowing) });
-            yield return new WaitForSeconds(1f); yield return WaitTalkFree();
+            yield return new WaitForSeconds(1f); yield return WaitTalkFree(); if (!InLobbyNow) yield break;
             SayIdle(CharacterType.RedTwin, new[] { ("REDTWIN_DIALOGUE_HOUSE_ARRIVE_ROOF_1", DialogueExpression.Smug) });
-            yield return new WaitForSeconds(1f); yield return WaitTalkFree();
+            yield return new WaitForSeconds(1f); yield return WaitTalkFree(); if (!InLobbyNow) yield break;
             SayIdle(CharacterType.BlueTwin, new[] { ("BLUETWIN_DIALOGUE_GROW_END_3_R", DialogueExpression.Smile) });
         }
 
@@ -76,16 +158,25 @@ namespace LFPoke
         {
             if (g == null || g.dialogue == null) yield break;
             try { if (_talk.Value) DialogueManager.Instance?.InterruptCurrentDialogue(); } catch { }
-            yield return new WaitForSeconds(0.3f);
+            yield return new WaitForSeconds(0.1f);
             var ch = g.dialogue.character;
             if (ch == CharacterType.Akipo)
             {
                 SayIdle(ch, new[] { ("AKIPO_DIALOGUE_HOUSE_ATTACK_TIMEUP_2_1", DialogueExpression.Embarrased) });
-                yield return new WaitForSeconds(1f); yield return WaitTalkFree();
-                SayIdle(ch, new[] { ("AKIPO_DIALOGUE_HOUSE_ATTACK_TIMEUP_8_1", DialogueExpression.Smile) });
+                yield return new WaitForSeconds(1f); yield return WaitTalkFree(); if (!InLobbyNow) yield break;
+                SayIdle(ch, new[] {   // she fishes you out – the shrink house's "let me help you" lines
+                    ("AKIPO_DIALOGUE_HOUSE_ATTACK_TIMEUP_8_1", DialogueExpression.Smile),    // Looks like I need to help you out…
+                    ("AKIPO_DIALOGUE_HOUSE_ATTACK_TIMEUP_10_2", DialogueExpression.Smile) }); // Since you can't seem to escape
             }
-            else   // the Twins: Blue's warning fits either of them (Red has no line of her own for it)
-                SayIdle(CharacterType.BlueTwin, new[] { ("BLUETWIN_DIALOGUE_HOUSE_IDLE_3", DialogueExpression.Smug) });
+            else if (ch == CharacterType.RedTwin)
+                SayIdle(ch, new[] {
+                    ("REDTWIN_DIALOGUE_HOUSE_ATTACK_TIMEUP_1_1", DialogueExpression.Smug),    // You are going too slow…
+                    ("REDTWIN_DIALOGUE_HOUSE_ATTACK_TIMEUP_3_1", DialogueExpression.Smug),    // Sigh, this is taking too long
+                    ("REDTWIN_DIALOGUE_HOUSE_ARRIVE_ROOF_1", DialogueExpression.Laugh) });    // Hehehe, let's take the top off
+            else
+                SayIdle(CharacterType.BlueTwin, new[] {
+                    ("BLUETWIN_DIALOGUE_HOUSE_IDLE_3", DialogueExpression.Smug),
+                    ("BLUETWIN_DIALOGUE_HOUSE_ARRIVE_ROOF_2", DialogueExpression.Smug) });    // What's going on in there? Let me make an adjustment
         }
 
         // Her pendant fires: the magic makes her grow a stage (up to 3, one per charge); a while after the last she slowly shrinks back
@@ -125,7 +216,7 @@ namespace LFPoke
                     {
                         st.lined = true;
                         try { g.sfxManager?.PlayGrowthImpact(); } catch { }
-                        try { DialogueManager.Instance?.AddDialgoueGroup(g, g.GetDialogueKey("GROW_END")); } catch { }   // her usual "I love growing" lines
+                        if (_talk.Value) try { DialogueManager.Instance?.AddDialgoueGroup(g, g.GetDialogueKey("GROW_END")); } catch { }   // her usual "I love growing" lines
                     }
                     else if (Time.time - st.lastAt >= AmuletHoldSeconds + AmuletGrowSeconds)
                     {
@@ -153,6 +244,34 @@ namespace LFPoke
             }
         }
 
+        private System.Collections.IEnumerator NestFreeLine()
+        {
+            yield return new WaitForSeconds(0.8f);   // once the view is back out of her
+            yield return WaitTalkFree(); if (!InLobbyNow) yield break;
+            SayIdle(CharacterType.RedTwin, new[] { ("REDTWIN_DIALOGUE_HOUSE_ATTACK_DOOR_1_1", DialogueExpression.Laugh) });
+        }
+
+        // no room to slip in (her outfit): after a while she's had enough of you up there
+        private System.Collections.IEnumerator NestBoredLine(CharacterType ch)
+        {
+            yield return new WaitForSeconds(0.8f);
+            yield return WaitTalkFree(); if (!InLobbyNow) yield break;
+            // bored lines from the shrink house, and the lobby's "shall we go?" greetings
+            if (ch == CharacterType.RedTwin) SayIdle(ch, new[] {
+                ("REDTWIN_DIALOGUE_HOUSE_ATTACK_TIMEUP_2_1", DialogueExpression.Smile),       // I'm getting bored…
+                ("REDTWIN_DIALOGUE_HOUSE_ATTACK_TIMEUP_STOMP_2", DialogueExpression.Smile),   // It's rude to keep a woman waiting
+                ("REDTWIN_DIALOGUE_WALKING_WARN_DEATH_5_2", DialogueExpression.Smile) });     // Ready to get back at it?
+            else if (ch == CharacterType.Akipo) SayIdle(ch, new[] {
+                ("AKIPO_DIALOGUE_EVENT_PET_RETURN_1", DialogueExpression.Smile),              // I think that's enough for now…
+                ("AKIPO_DIALOGUE_EVENT_FMASSAGE_RESULT_FAIL_8", DialogueExpression.Smile),    // Alright! That's enough resting for now
+                ("AKIPO_DIALOGUE_GREETINGS_B_1", DialogueExpression.Smile),                   // Ready to head out?
+                ("AKIPO_DIALOGUE_GREETINGS_B_7", DialogueExpression.Smile) });                // Shall we head out?
+            else if (ch == CharacterType.BlueTwin) SayIdle(ch, new[] {
+                ("BLUETWIN_DIALOGUE_HOUSE_ATTACK_TIMEUP_STOMP_3", DialogueExpression.Smile),  // I'm not waiting anymore
+                ("BLUETWIN_DIALOGUE_LEVELSTART_GENERIC_5_1", DialogueExpression.Smile),       // Are you ready to get started, tiny?
+                ("BLUETWIN_DIALOGUE_TITLE_RANDOM_16_1", DialogueExpression.Smile) });         // I really can't wait to grow again…
+        }
+
         private Giantess _nestPokeG;
         private int _nestPokes;
         private const int NestPokesNeeded = 6;
@@ -161,9 +280,13 @@ namespace LFPoke
         private float NestProud => _nestG != null && _life.TryGetValue(_nestG, out var L) ? Mathf.SmoothStep(0f, 1f, L.prideW) : 0f;
         // swollen (her breasts grew around you): you sink out of sight sooner
         private float NestSwellK => _nestG != null && _swellG == _nestG ? 1f - 0.45f * Mathf.Clamp01(_swell) : 1f;
-        private float NestBlackAt => Mathf.Lerp(0.455f, 0.385f, NestProud) * NestSwellK;
-        private float NestDimFrom => Mathf.Lerp(0.35f, 0.28f, NestProud) * (_nestG != null && IsAkipo(_nestG) ? 0.5f : 1f) * NestSwellK;   // Akipo: starts dimming in half the time
-        private float NestDimStrong => Mathf.Lerp(0.42f, 0.35f, NestProud) * NestSwellK;
+        private float NestHugLate => _nestHug ? 2f * NestSinkPerSec : 0f;   // from a hug: the dark comes ~4 s later (of two-hand kneading)
+        private float NestBlackAt => _nestHug ? 6f * NestSinkPerSec :   // from a hug: fully dark after ~6 s
+            Mathf.Lerp(0.455f, 0.385f, NestProud) * NestSwellK + NestHugLate;
+        private float NestDimFrom => _nestHug ? 3f * NestSinkPerSec : // from a hug: the dark starts after ~3 s of kneading
+            Mathf.Lerp(0.35f, 0.28f, NestProud) * (_nestG != null && IsAkipo(_nestG) ? 0.5f : 1f) * NestSwellK + NestHugLate;   // Akipo: starts dimming in half the time
+        private float NestDimStrong => _nestHug ? 4.5f * NestSinkPerSec :
+            Mathf.Lerp(0.42f, 0.35f, NestProud) * NestSwellK + NestHugLate;
         private const float NestSinkPerSec = 0.035f;   // both hands kneading: about 17 s to sink in (to the black)
 
         private void UpdateNest()
@@ -171,9 +294,9 @@ namespace LFPoke
             if (_nestStartAt > 0f && Time.time >= _nestStartAt)
             {
                 _nestStartAt = -1f;
-                if (_nestG != null && HeldBy(_nestG))
+                if (_nestG != null && HeldBy(_nestG) && !_mouthOpen && _zoom <= 0f && !_eating && !_dropping)
                 {
-                    _nestOn = true; _nestN = Vector3.zero; _nestSlipAt = -1f; _nestSlip = 0f;
+                    _nestShallow = 0f; _nestInAt = Time.time; _nestOn = true; _nestHug = Plugin_Active.Poses.TryGetValue(_nestG, out Pose hp) && hp == Pose.Hug; _nestN = Vector3.zero; _nestSlipAt = -1f; _nestSlip = 0f;
                     try { _nestG.expressionManager.eyeOverride.SetEvent("happy eyes"); _nestG.expressionManager.mouthOverride.SetEvent("happy mouth"); } catch { }
                     if (!_moods.TryGetValue(_nestG, out var m)) _moods[_nestG] = m = new Mood();
                     m.showing = true; m.clearAt = Time.time + 30f;
@@ -187,6 +310,10 @@ namespace LFPoke
             foreach (var kv in Plugin_Active.Poses)
                 if (kv.Key != null && kv.Value != Pose.Free && _life.TryGetValue(kv.Key, out var pl) && !pl.prideOn && TwinChestOpen(kv.Key)) StartPride(kv.Key);
             NestDebugKeys();
+            // her heartbeat all around you (the hug has the game's own; the tummy listen plays its own then)
+            if (_nestG != null && _nestW > 0f && !_nestHug && _listenW <= 0f && InLobbyNow)
+            { ListenHeart(_nestG, _nestW * (1f - 0.5f * _nestDark), 0f, 10f + 14f * _nestSlip, NestHeartBone(_nestG)); _nestHeartOn = true; }   // racing a little as you sink in
+            else if (_nestHeartOn) { _nestHeartOn = false; if (_listenW <= 0f) ListenHeartOff(); }
             if (_nestWasOn && !_nestOn && !_nestJokeDone && _nestedBy.Contains(CharacterType.RedTwin) && _nestedBy.Contains(CharacterType.BlueTwin))
             { _nestJokeDone = true; StartCoroutine(NestJoke()); }
             _nestWasOn = _nestOn;
@@ -197,28 +324,46 @@ namespace LFPoke
                 {
                     HoldFidgets(_nestG);
                     // kneading slowly sinks you down between them; sunk in, the view dims, then she fishes you out
-                    if (_nestW >= 1f && _nestSlipAt < 0f)
+                    if (_nestW >= 1f && _nestSlipAt < 0f && NestNoSink)
+                    {
+                        // her outfit doesn't let you slip in (Akipo out of her nightgown, the Twins' underboob top): you stay
+                        // up on top – after a good knead (or a while) she lifts you back out, no dark
+                        float kk = AkipoBlindKnead ? 1f : Mathf.Min(_kneadW, _kneadW2);
+                        _nestShallow += Time.deltaTime * (kk > 0f ? kk : 0f);
+                        if (_nestShallow >= 8f || Time.time - _nestInAt > 40f)
+                        {
+                            _nestOn = false; Plugin.Log.LogInfo("[Nest] out (outfit: no sinking)");
+                            if (_nestG != null && _nestG.dialogue != null) StartCoroutine(NestBoredLine(_nestG.dialogue.character));   // she's had enough
+                        }
+                    }
+                    else if (_nestW >= 1f && _nestSlipAt < 0f)
                     {
                         float was = _nestSlip;
-                        _nestSlip = Mathf.Min(1f, _nestSlip + Time.deltaTime * NestSinkPerSec * Mathf.Min(_kneadW, _kneadW2));   // only with both hands
+                        _nestSlip = Mathf.Min(1f, _nestSlip + Time.deltaTime * NestSinkPerSec * (AkipoBlindKnead ? 1f : Mathf.Min(_kneadW, _kneadW2)));   // only with both hands
                         if (was < NestDimFrom && _nestSlip >= NestDimFrom) { if (HasClips(BoobKey)) PlayTouch(BoobKey, _boobSound.Value); }   // the squish as you start to slip
-                        if (_nestSlip >= NestBlackAt) { _nestSlipAt = Time.time; Plugin.Log.LogInfo("[Nest] sunk"); StartCoroutine(NestStuckLine(_nestG)); try { _nestG.sfxManager?.growthStartAudioSource?.PlayAudioOneshot(); } catch { } }
+                        if (was < NestDimStrong && _nestSlip >= NestDimStrong) StartCoroutine(NestStuckLine(_nestG));   // in the dark: she notices you're stuck in there
+                        if (_nestSlip >= NestBlackAt) { _nestSlipAt = Time.time; Plugin.Log.LogInfo("[Nest] sunk"); try { _nestG.sfxManager?.growthStartAudioSource?.PlayAudioOneshot(); } catch { } }
                     }
                     { float dk = Mathf.Clamp01((_nestSlip - NestDimFrom) / (NestBlackAt - NestDimFrom)); _nestDark = dk * dk; }   // speeds up as you sink   // dims as you sink, black once the view is inside her
-                    if (_nestSlipAt > 0f && Time.time - _nestSlipAt >= 1.8f)
+                    if (_nestSlipAt > 0f && Time.time - _nestSlipAt >= (_nestHug ? 4f : 1.8f))   // from a hug: she keeps you in the dark longer
                     {
                         _nestOn = false; _nestSlipAt = -1f;   // eases back out (no cut)
                         Plugin.Log.LogInfo("[Nest] out");
+                        if (_nestG != null && _nestG.dialogue != null && _nestG.dialogue.character == CharacterType.RedTwin)
+                            StartCoroutine(NestFreeLine());   // Red fishes you out: "You are free!"
                     }
                 }
             }
+            if (!_nestOn && _nestSlipAt > 0f) _nestSlipAt = -1f;   // ended some other way while sunk (she let go): the dark fades too
             if (!_nestOn && _nestSlipAt < 0f && _nestW < 0.4f) _nestDark = Mathf.MoveTowards(_nestDark, 0f, Time.deltaTime / 1.2f);   // light only once you are out of her
             // free look around from the spot: follows the pointer, eased
             float tx = 0f, ty = 0f;
             if (_nestOn && _nestSlipAt < 0f)
             {
-                tx = Mathf.Clamp((Input.mousePosition.x / Mathf.Max(1f, Screen.width) - 0.5f) * 2f, -1f, 1f) * NestYaw;
-                ty = Mathf.Clamp((Input.mousePosition.y / Mathf.Max(1f, Screen.height) - 0.5f) * 2f, -1f, 1f) * NestPitch;
+                float hugWide = NestNoSink ? 1f : 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_nestSlip / Mathf.Max(0.01f, NestDimFrom)));   // the wide hug view narrows back as you sink
+                tx = Mathf.Clamp((Input.mousePosition.x / Mathf.Max(1f, Screen.width) - 0.5f) * 2f, -1f, 1f) * (NestNoSink ? 180f : _nestHug ? Mathf.Lerp(NestYaw, 90f, hugWide) : NestYaw);   // no-sink outfits: all the way round   // from a hug: 180° across…
+                ty = Mathf.Clamp((Input.mousePosition.y / Mathf.Max(1f, Screen.height) - 0.5f) * 2f, -1f, 1f);
+                ty *= ty > 0f && (_nestHug || NestNoSink) ? Mathf.Lerp(NestPitch, 75f, 0.5f + 0.5f * hugWide) : NestPitch;   // …and up to 75° (narrows less as you sink)
                 // sinking (~8-10 s): the look-around fades, only straight ahead
                 float free = 1f - Mathf.Clamp01((_nestSlip - NestDimFrom) / (NestDimStrong - NestDimFrom));
                 tx *= free; if (ty < 0f) ty *= free;   // looking up stays possible
@@ -226,7 +371,7 @@ namespace LFPoke
             _nestYaw = Mathf.Lerp(_nestYaw, tx, 1f - Mathf.Exp(-4f * Time.deltaTime));
             _nestPitch = Mathf.Lerp(_nestPitch, ty, 1f - Mathf.Exp(-4f * Time.deltaTime));
             _nestW = Mathf.MoveTowards(_nestW, _nestOn ? 1f : 0f, Time.deltaTime / (_nestOn ? NestIn : NestOut));
-            if (!_nestOn && _nestW <= 0f && _nestStartAt < 0f) { _nestG = null; _nestSlip = 0f; }
+            if (!_nestOn && _nestW <= 0f && _nestStartAt < 0f) { _nestG = null; _nestSlip = 0f; _nestSlipAt = -1f; }   // (let go while sunk in: the dark still fades)
         }
 
         private static Texture2D _nestBlob;
@@ -258,19 +403,19 @@ namespace LFPoke
                 float k = Mathf.SmoothStep(0f, 1f, sink);
                 float size = Screen.height * (0.5f + 2.2f * k);
                 GUI.color = new Color(0.10f, 0.05f, 0.045f, Mathf.Clamp01(sink * 3f) * Mathf.SmoothStep(0f, 1f, _nestW));
-                GUI.DrawTexture(new Rect(-size * 0.5f, Screen.height - size * 0.5f, size, size), _nestBlob);
-                GUI.DrawTexture(new Rect(Screen.width - size * 0.5f, Screen.height - size * 0.5f, size, size), _nestBlob);
+                ODraw(new Rect(-size * 0.5f, Screen.height - size * 0.5f, size, size), _nestBlob);
+                ODraw(new Rect(Screen.width - size * 0.5f, Screen.height - size * 0.5f, size, size), _nestBlob);
                 GUI.color = oldC;
             }
             if (_nestDark <= 0f) return;
             _softVignette ??= MakeSoftVignette();
             var old = GUI.color;
             GUI.color = new Color(0.03f, 0.01f, 0.02f, _nestDark * 0.65f);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = new Color(0f, 0f, 0f, _nestDark);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
+            ODraw(new Rect(0, 0, Screen.width, Screen.height), _softVignette, ScaleMode.StretchToFill);
             float black = Mathf.Clamp01((_nestDark - 0.6f) / 0.4f);   // the last part: fully black (the view is in her by then)
-            if (black > 0f) { GUI.color = new Color(0f, 0f, 0f, black); GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture); }
+            if (black > 0f) { GUI.color = new Color(0f, 0f, 0f, black); ODraw(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture); }
             GUI.color = old;
         }
 
@@ -296,6 +441,7 @@ namespace LFPoke
                 float pr = NestProud;
                 bool ak = IsAkipo(_nestG);
                 at = mid + n * d * (Mathf.Lerp(0.9f, 1.05f, pr) + (ak ? 0.15f : 0f)) + Vector3.up * d * (Mathf.Lerp(0.85f, 0.95f, pr) - (ak ? 0.37f : 0f));   // chest out: further out and up; Akipo: lower
+                if (NestNoSink && !ak) at += (Vector3.up * 0.3f + n * 0.1f) * d;   // underboob: the cleavage sits higher – start further up
                 at += ((r - l).normalized * _nestDbg.x + Vector3.up * _nestDbg.y + n * _nestDbg.z) * d;   // numpad tuning
                 at += (-Vector3.up * d * 0.8f - n * d * 0.1f) * Mathf.SmoothStep(0f, 1f, _nestSlip);   // slipping down between them
                 return true;
@@ -333,7 +479,7 @@ namespace LFPoke
         {
             var c = Camera.main;
             if (_nestW <= 0f || c == null || !NestSpot(c, out _, out var n)) return false;
-            Quaternion look = Quaternion.LookRotation(n, Vector3.up) * Quaternion.AngleAxis(_nestYaw, Vector3.up)
+            Quaternion look = Quaternion.LookRotation(n, Vector3.up) * Quaternion.AngleAxis(_nestYaw + (_nestHug ? 180f : 0f), Vector3.up)
                              * Quaternion.AngleAxis(10f - _nestPitch + 35f * Mathf.SmoothStep(0f, 1f, _nestSlip), Vector3.right);
             rot = Quaternion.Slerp(rot, look, Mathf.SmoothStep(0f, 1f, _nestW));
             return true;
