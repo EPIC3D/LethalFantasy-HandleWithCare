@@ -80,7 +80,7 @@ contains only `BepInEx\plugins\LFPoke\LFPoke.dll`, the BepInEx plugin.
 
 ## Installation
 
-1. Install **BepInEx 5 (x64)** into the LethalFantasy folder and start the game once.
+1. Install **[BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (x64, 5.4.x)** into the LethalFantasy folder and start the game once.
 2. Unzip the package into the LethalFantasy folder (so the DLL ends up in
    `<LethalFantasy>\BepInEx\plugins\LFPoke\`).
 3. Start the game, go to the lobby and let a character pick you up – or walk up
