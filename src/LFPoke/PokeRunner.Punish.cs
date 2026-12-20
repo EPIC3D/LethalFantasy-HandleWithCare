@@ -227,7 +227,7 @@ namespace LFPoke
         private void PlayGameSound(string name) => PlayGameSound(name, 1f);
 
         /// <summary>A game sound at a set pitch (magic chimes rising as something charges).</summary>
-        private void PlayGameSoundPitch(SoundType type, float volume, float pitch, int variant = -1)
+        private void PlayGameSoundPitch(SoundType type, float volume, float pitch, int variant = -1, float pan = 0f)
         {
             SoundLog($"game {type}");
             if (AudioManager.Instance == null) return;
@@ -246,10 +246,13 @@ namespace LFPoke
             catch { return; }
             if (clip == null) return;
             if (_magicAudio == null) { _magicAudio = gameObject.AddComponent<AudioSource>(); _magicAudio.playOnAwake = false; _magicAudio.spatialBlend = 0f; }
-            _magicAudio.pitch = pitch;
-            _magicAudio.PlayOneShot(clip, _touchVolume.Value * 0.2f * Mathf.Clamp(volume, 0.1f, 3f));
+            if (_panAudio == null) { _panAudio = gameObject.AddComponent<AudioSource>(); _panAudio.playOnAwake = false; _panAudio.spatialBlend = 0f; }
+            var src = pan != 0f ? _panAudio : _magicAudio;   // (panned sounds on their own source: panning is per source)
+            if (pan != 0f) _panAudio.panStereo = Mathf.Clamp(pan, -1f, 1f);
+            src.pitch = pitch;
+            src.PlayOneShot(clip, _touchVolume.Value * 0.2f * Mathf.Clamp(volume, 0.1f, 3f));
         }
-        private AudioSource _magicAudio;
+        private AudioSource _magicAudio, _panAudio;
         private readonly System.Collections.Generic.HashSet<SoundType> _soundListed = new System.Collections.Generic.HashSet<SoundType>();
 
         private void PlayGameSound(string name, float volume)
@@ -619,6 +622,7 @@ namespace LFPoke
         private void Say(Giantess g, Lines.Line[] set, bool force)
         {
             if (!_talk.Value || set == null || set.Length == 0) return;
+            if (_kiss != KissPhase.None) return;   // her lips are busy: her face does the talking
             if (g.dialogue == null || Lines.For(g.dialogue.character) == null) return;
             var dm = DialogueManager.Instance;
             // First touch after a quiet moment always gets an answer, otherwise it feels like nothing happened.
@@ -696,7 +700,7 @@ namespace LFPoke
                 catch (Exception e) { Log.LogWarning($"sounds/{name}: {e.Message}"); }
             }
             if (!Directory.Exists(root)) { Log.LogInfo($"No sounds folder ({root}), poking is silent."); yield break; }
-            var folders = Enumerable.Range(0, Reactions.Length).Select(i => (i, "level" + i)).Append((HeadpatKey, "headpat")).Append((TouchKey, "touch")).Append((PatKey, "pat")).Append((BoobKey, "boob")).Append((TickleKey, "tickle")).Append((FootKey, "foot")).Append((SlapKey, "slap")).Append((SqueakKey, "squeak")).Append((BreathKey, "breath"));
+            var folders = Enumerable.Range(0, Reactions.Length).Select(i => (i, "level" + i)).Append((HeadpatKey, "headpat")).Append((TouchKey, "touch")).Append((PatKey, "pat")).Append((BoobKey, "boob")).Append((TickleKey, "tickle")).Append((FootKey, "foot")).Append((SlapKey, "slap")).Append((SqueakKey, "squeak")).Append((BreathKey, "breath")).Append((JumpPadKey, "jumppad"));
             foreach (var (lvl, name) in folders)
             {
                 string dir = Path.Combine(root, name);

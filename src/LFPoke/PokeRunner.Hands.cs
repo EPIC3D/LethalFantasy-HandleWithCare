@@ -65,9 +65,12 @@ namespace LFPoke
         private readonly Vector3[] _hLocalP = new Vector3[2], _hLocalN = new Vector3[2], _hSmoothP = new Vector3[2], _hSmoothN = new Vector3[2];
         private readonly bool[] _hHas = new bool[2], _hSmoothOn = new bool[2];
         private Vector3 _handsSideVec;
-        private readonly Ray[] _hRays = new Ray[3];
-        private readonly MeshPick.Hit[] _hHits = new MeshPick.Hit[3];
-        private readonly bool[] _hOk = new bool[3];
+        private readonly Ray[] _hRays = new Ray[5];
+        private readonly MeshPick.Hit[] _hHits = new MeshPick.Hit[5];
+        private readonly bool[] _hOk = new bool[5];
+        private readonly Vector3[] _tipPrev = new Vector3[2], _tipHitP = new Vector3[2], _tipHitN = new Vector3[2];
+        private readonly bool[] _tipHas = new bool[2], _tipSeen = new bool[2];
+        private readonly float[] _mitA = new float[2];
         private Transform[][] _fingersL, _fingersR;
         private Transform[] _thumbsL, _thumbsR;
         private readonly GameObject[] _hShadow = new GameObject[2];
@@ -79,7 +82,8 @@ namespace LFPoke
         private float _physPushAt;
         private Transform _anchorBone; private Vector3 _anchorLP, _anchorLN;
         private const bool HugHands = false;   // 3D hands on her breasts in a hug: tried, did not look right
-        private bool PartOk(BodyPart p) => _handsAny ? p != BodyPart.None && p != BodyPart.Eye : _handsButt ? (p == BodyPart.ButtLeft || p == BodyPart.ButtRight || p == BodyPart.Leg || p == BodyPart.Tummy || p == BodyPart.Arm) : _handsChest ? (p == BodyPart.BreastLeft || p == BodyPart.BreastRight) : (p == BodyPart.Leg || p == BodyPart.Foot);
+        private bool PartOk(BodyPart p) => _handsAny ? p != BodyPart.Eye :   // (free roam: anywhere on her – her neck too, so the hands follow your cursor off her face)
+            _handsButt ? (p == BodyPart.ButtLeft || p == BodyPart.ButtRight || p == BodyPart.Leg || p == BodyPart.Tummy || p == BodyPart.Arm) : _handsChest ? (p == BodyPart.BreastLeft || p == BodyPart.BreastRight) : (p == BodyPart.Leg || p == BodyPart.Foot);
 
         /// <summary>The bone the hands ride on: a leg bone, or (kneading in a hug) the nearer breast's physics root.</summary>
         private Transform HandsBone(Giantess g, Vector3 p)
@@ -127,6 +131,7 @@ namespace LFPoke
             return best;
         }
 
+        private const float ShoulderDrop = 0.4f;   // how far below the eyes the shoulders sit, in arm lengths
         internal bool HandsShown => _handsW > 0.4f;
         private float _hDbgAt;
         private bool onLegDbgSame(bool a, bool b, float d) { if (Time.time < _hDbgAt) return true; _hDbgAt = Time.time + 1f; return false; }   // debug log at most once a second
@@ -174,8 +179,11 @@ namespace LFPoke
             bool anyPress = !legPress && !chestPress && !buttPress && anyG != null && (_strokeG == anyG || !_boxing ? Input.GetMouseButton(0) : BothHeld)
                             && Time.time - (_strokeG != null ? _strokeStart : _chargeStart) > 0.15f
                             && Plugin_Active.Poses.TryGetValue(anyG, out Pose ap) && ap == Pose.Free;
+            if (KissHandsHeld) { anyG = _kissG; anyPress = true; legPress = chestPress = false; }   // her lips hold your hand: it stays there
             if (anyPress) buttPress = true;   // same handling: any part, nearest body bone
             bool pressing = legPress || chestPress || buttPress;
+            KissHideArms(KissHandGone);
+            if (KissHandGone && _handsG == _kissG) pressing = legPress = chestPress = buttPress = anyPress = false;   // your arm is in her mouth
             if (!_hands3D.Value) pressing = legPress = chestPress = buttPress = anyPress = false;   // the user turned the 3D hands off: classic 2D icon only
             {
                 var hg = legPress ? _strokeG : chestPress ? hugG : anyPress ? anyG : _chargeG;
@@ -208,8 +216,25 @@ namespace LFPoke
                         Vector3 cp = cam.transform.position;
                         _hRays[1] = _handsSmoothOn ? new Ray(cp, (_handsSmoothP - _handsSideVec) - cp) : _hRays[0];
                         _hRays[2] = _handsSmoothOn ? new Ray(cp, (_handsSmoothP + _handsSideVec) - cp) : _hRays[0];
+                        for (int t = 0; t < 2; t++) _hRays[3 + t] = _tipSeen[t] ? new Ray(cp, _tipPrev[t] - cp) : _hRays[0];   // where her skin is under each hand's fingertips
                         MeshPick.PickMany(_handsG, _hRays, _hHits, _hOk);
+                        for (int t = 0; t < 2; t++)
+                        {
+                            _tipHas[t] = _tipSeen[t] && _hOk[3 + t] && PartOk(_hHits[3 + t].part);
+                            if (_tipHas[t]) { _tipHitP[t] = _hHits[3 + t].point; _tipHitN[t] = _hHits[3 + t].normal; }
+                        }
                         ok = _hOk[0]; hp = _hHits[0];
+                        // her mouth (free roam): the hand snaps onto it; once it's open it slides in along your view
+                        if (_handsAny && _handsG != null && _handsG == _kissG && _kiss != KissPhase.None && MeshPick.MouthPoint(_handsG, out var mth))
+                        {
+                            Vector3 vd = (mth - cp).normalized;
+                            float open = _kiss == KissPhase.Trap ? 1f : Mathf.InverseLerp(0.5f, 1f, _kissK);   // closed lips: the hand stays on them
+                            float into = 0f; var hd = _handsG.animator != null ? _handsG.animator.GetBoneTransform(HumanBodyBones.Head) : null;
+                            if (hd != null) into = Vector3.Distance(hd.position, mth) * 0.25f * open;
+                            hp.point = mth + vd * into; hp.normal = -vd; hp.part = BodyPart.Mouth;
+                            hp.distance = (hp.point - cp).magnitude; ok = true;
+                            _hOk[1] = _hOk[2] = false;   // the side picks would sit on her lips / chin
+                        }
                         for (int i = 0; i < 2; i++)
                         {
                             var hh = _hHits[i + 1];
@@ -239,7 +264,7 @@ namespace LFPoke
                             if (_handsBone != null) { bool sw = SwellForPick(); _handsLocalP = _handsBone.InverseTransformPoint(hp.point); _handsLocalN = _handsBone.InverseTransformDirection(hp.normal); if (sw) UnswellAfterPick(); }   // in the swollen bone's frame: the render puts the swell back on it
                             _handsTarget = hp.point; _handsNormal = hp.normal; _handsHaveTarget = true;
                             _handsMesh = hp.renderer; _handsPart = hp.part; _handsPartPoint = hp.point; _handsPickedAt = Time.time;
-                            _handsBare = _handsAny ? (hp.part == BodyPart.Head ? false : hp.part == BodyPart.ButtLeft || hp.part == BodyPart.ButtRight ? IsAkipo(_handsG) : BareSkin(_handsG, hp)) : _handsButt ? (hp.part == BodyPart.Tummy ? BareSkin(_handsG, hp) : IsAkipo(_handsG)) : BareSkin(_handsG, hp);
+                            _handsBare = _handsAny ? (hp.part == BodyPart.Head ? false : hp.part == BodyPart.ButtLeft || hp.part == BodyPart.ButtRight ? IsAkipo(_handsG) : BareSkin(_handsG, hp)) : _handsButt ? (hp.part == BodyPart.Tummy ? BareSkin(_handsG, hp) : hp.part == BodyPart.Arm ? IsAkipo(_handsG) || BareSkin(_handsG, hp) : IsAkipo(_handsG)) : BareSkin(_handsG, hp);
                         skipRetarget:;
                         }
                     }
@@ -302,6 +327,7 @@ namespace LFPoke
             float dcam = Vector3.Distance(cam.transform.position, _jabP);
             if (_jabScale <= 0f) _jabScale = armLen > 1e-4f ? Mathf.Clamp(dcam * 1.15f / armLen, 0.05f, 1f) : 1f;
             _armsT.localScale = _armsBaseScale * _jabScale;
+            { var cj = Camera.main; if (cj != null) _armsT.position -= cj.transform.up * armLen * _jabScale * ShoulderDrop; }   // shoulders below your eyes, not at your ears
             // in fast, a moment on her skin, back a little slower
             float reach = t < 0.35f ? Mathf.SmoothStep(0f, 1f, t / 0.35f) : t < 0.5f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (t - 0.5f) / 0.5f);
             float w = Mathf.Clamp01(Mathf.Min(t / 0.12f, (1f - t) / 0.2f));
@@ -388,6 +414,7 @@ namespace LFPoke
             float scaleTo = armLen > 1e-4f ? Mathf.Clamp(dcam * 1.15f / armLen, 0.05f, ShrunkNow ? ShrinkArmGrow() : 1f) : 1f;   // shrunk: the arms may grow back toward their normal reach
             _handsScale = _handsScale <= 0f ? scaleTo : Mathf.Lerp(_handsScale, scaleTo, 1f - Mathf.Exp(-4f * Time.deltaTime));
             _armsT.localScale = _armsBaseScale * Mathf.Lerp(1f, _handsScale, w);
+            _armsT.position -= camS.transform.up * armLen * Mathf.Lerp(1f, _handsScale, w) * ShoulderDrop * w;   // shoulders below your eyes, not at your ears
             Vector3 n0 = tgtN.sqrMagnitude > 1e-6f ? tgtN.normalized : -camS.transform.forward;
             float handLen = _midL != null ? Vector3.Distance(_palmL.position, _midL.position) * 2.2f : dcam * 0.2f;   // at the arms' current size
             float thick = handLen * 0.12f;   // the palm's thickness: rest on the skin, not in it (or above it)
@@ -433,6 +460,12 @@ namespace LFPoke
                     float ang = Time.time * Mathf.PI * 2f * 0.6f * (right ? 1f : -1f);
                     hp += sd * (right ? 1f : -1f) * handLen * 0.3f + (sd * Mathf.Cos(ang) + up2 * Mathf.Sin(ang)) * handLen * 0.22f;
                 }
+                // her mouth: one hand, in the middle; the other hangs down out of view
+                if (_handsAny && _handsG != null && _handsG == _kissG && _kiss != KissPhase.None)
+                {
+                    if (right) { hp = tgtP; float op = _kiss == KissPhase.Trap ? 1f : Mathf.InverseLerp(0.5f, 1f, _kissK); hn = Vector3.Slerp(n0, camS.transform.up, op).normalized; }   // open: palm down on her tongue, fingers forward
+                    else { hp = camS.transform.position + camS.transform.forward * handLen * 0.6f - camS.transform.up * handLen * 4f - camS.transform.right * handLen; hn = camS.transform.up; }
+                }
                 if (climb) { if (holding) { hp = _anchorBone.TransformPoint(_anchorLP); hn = _anchorBone.TransformDirection(_anchorLN).normalized; } else { hp = tgtP; hn = n0; } }
                 if (_handsGrip)
                 {
@@ -451,11 +484,13 @@ namespace LFPoke
                 // palm orientation for this spot
                 Vector3 n = hn;
                 float graze = 1f - Mathf.Clamp01(Vector3.Dot(n, -camS.transform.forward));
-                if (!_handsGrip) n = Vector3.Slerp(n, -camS.transform.forward, graze * 0.55f).normalized;   // at her leg's edge: lean toward you
-                Vector3 fingersWant = Vector3.ProjectOnPlane(camS.transform.up, n);
+                bool kissHand = right && _handsAny && _handsG != null && _handsG == _kissG && _kiss != KissPhase.None;
+                if (!_handsGrip && !kissHand) n = Vector3.Slerp(n, -camS.transform.forward, graze * 0.55f).normalized;   // at her leg's edge: lean toward you
+                Vector3 fingersWant = kissHand ? Vector3.ProjectOnPlane(camS.transform.forward, n) : Vector3.ProjectOnPlane(camS.transform.up, n);
                 if (fingersWant.sqrMagnitude < 1e-4f) fingersWant = Vector3.ProjectOnPlane(camS.transform.forward, n);
                 fingersWant = Quaternion.AngleAxis(_handsGrip || holding ? 0f : _handsSway, n) * fingersWant.normalized;
                 Vector3 goal = hp + hn * (thick - Dent3D.DepthNow);   // into the dent her skin makes
+                if (_handsAny) goal -= fingersWant * handLen * 0.35f;   // the palm's middle on your cursor (not the heel of the hand: the fingers reached far above it)
                 if (_handsTip > 0.01f && !_handsGrip && !holding)
                 {
                     // fingertips: the wrist stays back from her skin, the fingers reach down to it
@@ -472,7 +507,7 @@ namespace LFPoke
                     GripFingers(right ? _fingersR : _fingersL, right ? _thumbsR : _thumbsL, hn, 45f + 30f * squeeze, w);
                 }
                 else if (holding) { SpreadFingers(_fingersL, _thumbsL, 1f, w); GripFingers(_fingersL, _thumbsL, hn, 32f, w); }   // holding on: fingers spread wide, gripping a little
-                else CurlFingers(right ? _fingersR : _fingersL, hp, hn, thick, w);
+                else CurlMitten(right ? _fingersR : _fingersL, right ? 1 : 0, hn, thick, w);
                 if (!holding) TuckThumb(right ? _thumbsR : _thumbsL, right ? _fingersR : _fingersL, w);
                 Vector3 ctr = mid != null ? (palm.position + mid.position) * 0.5f : palm.position;
                 _pairSkin[i] = ctr - hn * Vector3.Dot(ctr - hp, hn); _pairN[i] = hn;
@@ -557,6 +592,49 @@ namespace LFPoke
                 float a = Mathf.Clamp(Vector3.Angle(v, vt), 0f, h > 0f ? 60f : 20f) * w;
                 j1.rotation = Quaternion.AngleAxis(a * 0.55f, axis) * j1.rotation;
                 j2.rotation = Quaternion.AngleAxis(a * 0.45f, axis) * j2.rotation;
+            }
+        }
+
+        // slurped in: your whole arm out of sight (it would hang in front of your turned view)
+        private Renderer[] _kissArmR; private bool _kissArmHidden;
+        private void KissHideArms(bool hide)
+        {
+            if (hide == _kissArmHidden || _armsT == null) return;
+            if (hide) _kissArmR = _armsT.GetComponentsInChildren<Renderer>(false);
+            if (_kissArmR != null) foreach (var r in _kissArmR) if (r != null) r.forceRenderingOff = hide;
+            _kissArmHidden = hide;
+        }
+
+        /// <summary>Like a mitten: the four fingers bend together, only the natural way (about the knuckle line, toward
+        /// the palm), as far as her skin under the fingertips asks – none on flat or straight skin.</summary>
+        private void CurlMitten(Transform[][] fingers, int h, Vector3 n, float thick, float w)
+        {
+            if (fingers == null || fingers.Length < 2 || w <= 0f) return;
+            var mid = fingers[Mathf.Min(1, fingers.Length - 1)];
+            Transform j1 = mid[0], j2 = mid[1], j3 = mid[2];
+            Vector3 tip = j3.position + (j3.position - j2.position);
+            _tipPrev[h] = tip; _tipSeen[h] = true;   // (the pose before the bend: next pick looks there)
+            Vector3 axis = fingers[fingers.Length - 1][0].position - fingers[0][0].position;   // knuckle line
+            Vector3 v = tip - j1.position;
+            if (axis.sqrMagnitude < 1e-12f || v.sqrMagnitude < 1e-12f) return;
+            axis.Normalize();
+            if (Vector3.Dot(Vector3.Cross(axis, v), -n) < 0f) axis = -axis;   // positive = the tip goes toward her (palm side)
+            float target;
+            if (_tipHas[h])
+            {
+                Vector3 want = _tipHitP[h] + _tipHitN[h] * thick * 0.4f - j1.position;
+                target = Vector3.SignedAngle(Vector3.ProjectOnPlane(v, axis), Vector3.ProjectOnPlane(want, axis), axis);
+                target = Mathf.Clamp(target, -10f, 50f);
+            }
+            else target = 25f;   // the fingertips are past the edge of her limb: wrap around it
+            _mitA[h] = Mathf.Lerp(_mitA[h], target, 1f - Mathf.Exp(-12f * Time.deltaTime));
+            float a = _mitA[h] * w;
+            if (Mathf.Abs(a) < 0.5f) return;
+            foreach (var f in fingers)
+            {
+                Vector3 ax = axis;   // same bend for all four, each about its own knuckle
+                f[0].rotation = Quaternion.AngleAxis(a * 0.55f, ax) * f[0].rotation;
+                f[1].rotation = Quaternion.AngleAxis(a * 0.45f, ax) * f[1].rotation;
             }
         }
 
@@ -1208,7 +1286,7 @@ namespace LFPoke
 
         private void LateUpdate()
         {
-            Safe("hang", _dApplyHang ??= ApplyHang); Safe("life", _dUpdateLife ??= UpdateLife); Safe("solid", _dUpdateSolid ??= UpdateSolid); Safe("amulets", _dUpdateAmulets ??= UpdateAmulets); Safe("hat", _dUpdateHat ??= UpdateHat); Safe("shoes", _dUpdateShoes ??= UpdateShoes);   // her pose first (legs spread/lifted…): the picks below and the solid capsules see it   // hang first: the dent and the hands pick on the hanging shape
+            Safe("hang", _dApplyHang ??= ApplyHang); Safe("life", _dUpdateLife ??= UpdateLife); Safe("solid", _dUpdateSolid ??= UpdateSolid); Safe("amulets", _dUpdateAmulets ??= UpdateAmulets); Safe("hat", _dUpdateHat ??= UpdateHat); Safe("shoes", _dUpdateShoes ??= UpdateShoes); Safe("garments", _dUpdateGarments ??= UpdateGarments);   // her pose first (legs spread/lifted…): the picks below and the solid capsules see it   // hang first: the dent and the hands pick on the hanging shape
             UpdateDent();
             UpdateHands();
             UpdateFingerCage();
@@ -1224,6 +1302,7 @@ namespace LFPoke
             UpdatePatLook();
             ApplyMouthZoom();
             ApplyMouthOpen();
+            ApplyKissHead();
             ApplyFlinch();
             ApplyWary(); ApplyReply();
             ApplyFootStroke();
@@ -1233,6 +1312,7 @@ namespace LFPoke
             float target = stroking ? -_strokePos * 20f : 0f;   // sway: at most ~4 degrees
             _tilt = Mathf.Lerp(_tilt, target, Time.deltaTime * 2.5f);
             if (_tiltG == null || (_lean <= 0f && Mathf.Abs(_tilt) < 0.05f)) { if (!stroking) _tiltG = null; return; }
+            if (Plugin_Active.Poses.TryGetValue(_tiltG, out Pose tp0) && tp0 == Pose.Free) return;   // free roam: she doesn't lean / turn into your hand (only when she holds you)
             try
             {
                 var head = _tiltG.animator != null ? _tiltG.animator.GetBoneTransform(HumanBodyBones.Head) : null;

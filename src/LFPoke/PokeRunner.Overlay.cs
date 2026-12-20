@@ -16,7 +16,7 @@ namespace LFPoke
         private static void Safe(string what, System.Action a) { try { a(); } catch (System.Exception e) { LogOnceErr(what, e); } }
 
         // the per-frame steps as cached delegates (no new delegate every frame)
-        private System.Action _dApplyHang, _dGrowlTremble, _dListenHold, _dLogGround, _dStopChatter, _dTummyTuck, _dUnstickDialogueFace, _dUpdateAmulets, _dUpdateHat, _dUpdateLaunch, _dUpdateLife, _dUpdateNest, _dUpdateShoes, _dUpdateSolid, _dWatchCrotchTouch;
+        private System.Action _dApplyHang, _dGrowlTremble, _dListenHold, _dLogGround, _dStopChatter, _dTummyTuck, _dUnstickDialogueFace, _dUpdateAmulets, _dUpdateHat, _dUpdateLaunch, _dUpdateLife, _dUpdateNest, _dUpdateShoes, _dUpdateGarments, _dUpdateSolid, _dWatchCrotchTouch;
 
         private void OverlayBegin()
         {

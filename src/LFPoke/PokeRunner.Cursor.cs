@@ -79,6 +79,7 @@ namespace LFPoke
                         float horiz = new Vector2(d.x, d.z).magnitude;
                         bool headPart = hit.part == BodyPart.Head || hit.part == BodyPart.Face || hit.part == BodyPart.Eye || hit.part == BodyPart.Mouth || hit.part == BodyPart.Glasses;
                         float reach = _reach.Value + (headPart ? 0.5f : 0f);   // same as the click: her head gets a longer reach
+                        reach += SkirtReachBonus(best, hit.part, hit.point);
                         float low = Mathf.Min(feet.y, eye.y) - 0.3f, high = Mathf.Max(feet.y, eye.y) + reach;
                         ok = horiz <= reach && hit.point.y >= low && hit.point.y <= high;
                     }
@@ -397,6 +398,7 @@ namespace LFPoke
             try
             {
                 DrawBreathFog();
+                DrawKissFog(); DrawKissCorner(); DrawBounceStuck();
                 DrawSqueeze(); DrawShieldFill(); DrawUnderSkirt();
                 DrawSlime();
                 if (_blackout > 0f) DrawClosingDark(Mathf.Clamp01(_blackout));
@@ -625,6 +627,7 @@ namespace LFPoke
             if (best != null && !nearOk && !InHerSqueeze(best) && (IsEarring(bestHit) || HatBlocks(best, bestHit) || IsCrotch(best, bestHit))) return;
             if (best != null && IsEarring(bestHit)) { EarringClick(best, bestHit); return; }   // her earring: a tinkle and a glint
             if (best != null && HatBlocks(best, bestHit)) { HatClick(best); return; }   // her hat: clicks charge its magic, no pat through it
+            if (best != null && nearOk && GarmentClick(best, bestHit)) return;   // the twins' coat / gloves: clicks charge their magic, they vanish
             if (best != null && best.dialogue != null && best.dialogue.character == CharacterType.RedTwin && (IsCrotch(best, bestHit) || InHerSqueeze(best))) { CrotchSqueeze(best); return; }   // (while her thighs hold you, any touch on her counts)   // between her legs, there: she squeezes you
             if (best != null && bestHit.part == BodyPart.None) bestHit.part = LapSkirtPart(best, bestHit);
             if (best == null || bestHit.part == BodyPart.None) return;
@@ -639,8 +642,8 @@ namespace LFPoke
                 float low = Mathf.Min(feet.y, eye.y) - 0.3f, high = Mathf.Max(feet.y, eye.y) + _reach.Value;
                 // her head leans out over her body (and some stand further back): face and head get a longer reach
                 bool headPart = bestHit.part == BodyPart.Head || bestHit.part == BodyPart.Face || bestHit.part == BodyPart.Eye || bestHit.part == BodyPart.Mouth || bestHit.part == BodyPart.Glasses;
-                float reach = _reach.Value + (headPart ? 0.5f : 0f);
-                high = Mathf.Max(feet.y, eye.y) + reach;
+                float reach = _reach.Value + (headPart ? 0.5f : 0f) + SkirtReachBonus(best, bestHit.part, bestHit.point);
+                high = Mathf.Max(feet.y, eye.y) + _reach.Value + (headPart ? 0.5f : 0f);
                 bool inReach = horiz <= reach && bestHit.point.y >= low && bestHit.point.y <= high;
                 if (_debug.Value) LogClimbState(best);
                 if (_debug.Value) Log.LogInfo($"[Hit] free roam: {bestHit.part} horizontal {horiz:F2} height {bestHit.point.y - feet.y:F2} (reach {reach:F2}) -> {(inReach ? "ok" : "out of reach")}");
@@ -670,11 +673,11 @@ namespace LFPoke
             // Shoes block the tickle; open footwear (heels, slippers, geta/pokkuri) leaves the top of the foot bare:
             // a hit on her skin there tickles, a hit on the footwear itself doesn't.
             // ...but never from below: the sole side stays covered by the footwear.
-            if (bestHit.part == BodyPart.Foot && ((WearsShoes(best) && (!OpenTopped(best) || bestHit.normal.y < -0.2f)) || IsFootwear(bestHit.renderer)))
+            if (bestHit.part == BodyPart.Foot && ((WearsShoes(best) && (!OpenTopped(best) || bestHit.normal.y < -0.2f)) || IsFootwear(best, bestHit.renderer)))
             {
                 if (_debug.Value) Log.LogInfo($"[Hit] foot covered ({ShoeName(best)}, mesh {bestHit.renderer}) -> no tickle");
                 if (freeRoam) CountFootPoke(best);
-                if (ShoeClick(best, bestHit.point)) return;   // Red: her shoes charge with magic and vanish, like her hat
+                if (ShoeClick(best, bestHit.point)) return;   // the twins: their shoes charge with magic and vanish
                 if (!(_checkUI.Value && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()))
                 {
                     PlayGameSound(_shoeSound.Value);

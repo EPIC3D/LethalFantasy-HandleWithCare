@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 – something you might like
+
+Tested against LethalFantasy beta 1.0.3.
+
+Closer, bouncier, and a little less forgiving to strangers.
 
 **Something you might like**
 

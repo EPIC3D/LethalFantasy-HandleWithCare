@@ -18,7 +18,7 @@ namespace LFPoke
             public Expression.BlushType blushSet = Expression.BlushType.None;
             public BodyPart hoverPrev; public float blinkCd;
             public bool earPrev; public float shrugAt = -99f, shrugSide, shrugCd, shrugLen = 0.7f, shrugAmp = 8f;
-            public float earW, earSideNow = 1f, heldW, pokeTenseUntil = -99f, prideW, prideSeen, footPullAt = -99f, footPullK, footPullAmp, footPullLast = -99f; public int footPullCount, enjoyZone; public float enjoyAt = -99f, enjoyInW, enjoyTopW; public bool enjoyLeft, liftLeft; public float liftW, liftSeen = -99f, spreadW; public bool hanging, hangSet; public float liftPeak, hangAt; public Vector3 hangFrom, hangGrip; public Vector3 hangLocal; public Vector3 spreadLF, spreadRF; public Collider skirt; public float goalBlushUntil = -99f, blushLogAt; public bool skirtLooked, skirtOff, clampHit, clampHeld; public Vector3 clampPos; public float skirtOpenSeen = -99f; public float clampAt = -99f, clampUntil = -99f, clampW, depth; public bool prideOn, footPullLeft; public int crotchStrikes, clampMode; public float crotchLast = -99f, warnAt = -99f; public bool handOff, trustSaid; public float skirtFree, trust, trustSeen = -99f, trustCueAt; public int[] trustStep = new int[2]; public float[] trustProg = new float[2], thighProg = new float[2]; public bool[] thighDone = new bool[2]; public bool thighsDone; public float drainNext, skirtIn; public Renderer[] skirtRends;
+            public float prideBounceUntil = -99f; public float earW, earSideNow = 1f, heldW, pokeTenseUntil = -99f, prideW, prideSeen, footPullAt = -99f, footPullK, footPullAmp, footPullLast = -99f; public int footPullCount, enjoyZone; public float enjoyAt = -99f, enjoyInW, enjoyTopW; public bool enjoyLeft, liftLeft; public float liftW, liftSeen = -99f, spreadW; public bool hanging, hangSet; public float liftPeak, hangAt; public Vector3 hangFrom, hangGrip; public Vector3 hangLocal; public Vector3 spreadLF, spreadRF; public Collider skirt; public float goalBlushUntil = -99f, blushLogAt; public bool skirtLooked, skirtOff, clampHit, clampHeld; public Vector3 clampPos; public float skirtOpenSeen = -99f; public float clampAt = -99f, clampUntil = -99f, clampW, depth; public bool prideOn, footPullLeft; public int crotchStrikes, clampMode; public float crotchLast = -99f, warnAt = -99f; public bool handOff, trustSaid; public float skirtFree, trust, trustSeen = -99f, trustCueAt; public int[] trustStep = new int[2]; public float[] trustProg = new float[2], thighProg = new float[2]; public bool[] thighDone = new bool[2]; public bool thighsDone; public float drainNext, skirtIn; public Renderer[] skirtRends;
             public float tension, pokeSeen = -99f, hunchAt = -99f, hunchLen = 1.2f, hunchCd;
         }
         private readonly Dictionary<Giantess, Life> _life = new Dictionary<Giantess, Life>();
@@ -58,9 +58,10 @@ namespace LFPoke
 
         private void UpdateLife()
         {
+            MuffledInside = InLobbyNow && ((_bounceG != null && BounceStuck) || (_nestOn && _nestW > 0.5f) || (_eating && _blackout > 0.8f));   // inside her: muffled (TTS + game)
             TextFade(); EyeTryKey();
-            if (!InLobbyNow) { ClearLife(); NestReset(); return; }
-            Safe("growl", _dGrowlTremble ??= GrowlTremble); Safe("tuck", _dTummyTuck ??= TummyTuck); Safe("listen", _dListenHold ??= ListenHold); Safe("nest", _dUpdateNest ??= UpdateNest); Safe("launch", _dUpdateLaunch ??= UpdateLaunch); Safe("crotch", _dWatchCrotchTouch ??= WatchCrotchTouch); Safe("chatter", _dStopChatter ??= StopChatter);
+            if (!InLobbyNow) { ClearLife(); NestReset(); BounceOff(); _rude.Clear(); return; }
+            Safe("growl", _dGrowlTremble ??= GrowlTremble); Safe("tuck", _dTummyTuck ??= TummyTuck); Safe("listen", _dListenHold ??= ListenHold); Safe("nest", _dUpdateNest ??= UpdateNest); Safe("launch", _dUpdateLaunch ??= UpdateLaunch); Safe("bounce", _dUpdateBounce ??= UpdateBounce); Safe("crotch", _dWatchCrotchTouch ??= WatchCrotchTouch); Safe("chatter", _dStopChatter ??= StopChatter);
             Safe("ground", _dLogGround ??= LogGround); Safe("dlgface", _dUnstickDialogueFace ??= UnstickDialogueFace);
             // gone from the lobby list (or destroyed): give back the blush we set, forget her
             if (_life.Count > Active.Count || _lifeSweep++ % 60 == 0)
@@ -277,7 +278,7 @@ namespace LFPoke
             if (L.prideOn && m != null && LevelOf(m.annoyance) >= 2) L.prideOn = false;   // only real annoyance ends it
             if (L.prideOn && IsAkipo(g) && !AkipoInNightgown(g)) L.prideOn = false;   // changed out of her nightgown
             bool mouthScene = (_mouthG == g && (_mouthOpen || _zoom > 0f)) || (_dropping && HeldBy(g)) || (_eating && _mouthG == g);   // (also the gulp / eating scenes)   // her mouth scene: chest down for now (her head sits higher with it, the aim at her lips is off)
-            bool want = L.prideOn && !mouthScene;
+            bool want = (L.prideOn || Time.time < L.prideBounceUntil) && !mouthScene;   // (also while you bounce on her chest)
             L.prideW = Mathf.MoveTowards(L.prideW, want ? 1f : 0f, Time.deltaTime * (want ? 1.4f : 0.8f));
             if (L.prideW <= 0f) return;
             float k = Mathf.SmoothStep(0f, 1f, L.prideW);
@@ -1067,6 +1068,18 @@ namespace LFPoke
                 near = under || Time.time - L.skirtOpenSeen < 1.5f;   // still under it (or just closed): stays off
             }
             if (L.skirt.enabled == near) { L.skirt.enabled = !near; L.skirtOff = near; }
+        }
+
+        /// <summary>Her legs under a long skirt: its collider keeps you out, so your reach to her leg counts from the
+        /// skirt's edge (how far the hit point lies inside it, horizontally).</summary>
+        private float SkirtReachBonus(Giantess g, BodyPart part, Vector3 at)
+        {
+            if (part != BodyPart.Leg || g == null || !_life.TryGetValue(g, out var L) || L.skirt == null || !L.skirt.enabled) return 0f;
+            var b = L.skirt.bounds;
+            if (at.y > b.max.y || at.y < b.min.y - 0.3f) return 0f;
+            Vector2 d = new Vector2(at.x - b.center.x, at.z - b.center.z);
+            float r = Mathf.Max(b.extents.x, b.extents.z);
+            return Mathf.Clamp(r - d.magnitude, 0f, r);
         }
 
         /// <summary>You are hanging on to someone's toes right now.</summary>

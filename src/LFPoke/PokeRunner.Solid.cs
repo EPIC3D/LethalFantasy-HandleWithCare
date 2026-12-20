@@ -33,7 +33,7 @@ namespace LFPoke
         private static readonly (HumanBodyBones, HumanBodyBones, float)[] SolidParts =
         {
             (HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleDistal, 0.055f), (HumanBodyBones.RightHand, HumanBodyBones.RightMiddleDistal, 0.055f),
-            (HumanBodyBones.Hips, HumanBodyBones.Neck, 0.17f), (HumanBodyBones.Head, HumanBodyBones.Head, 0.13f),
+            (HumanBodyBones.Hips, HumanBodyBones.Neck, 0.17f), (HumanBodyBones.Head, HumanBodyBones.Head, 0.10f),
             (HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, 0.08f), (HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, 0.08f),
             (HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, 0.06f), (HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, 0.06f),
             (HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, 0.05f), (HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, 0.05f),
@@ -58,6 +58,7 @@ namespace LFPoke
                 var head = g.animator.GetBoneTransform(HumanBodyBones.Head); var hips = g.animator.GetBoneTransform(HumanBodyBones.Hips);
                 if (head == null || hips == null) on = false;
                 float u = on ? Vector3.Distance(head.position, hips.position) : 0f;
+                HeadSphere(g, _solidBody.Value && InLobbyNow && pl != null && Plugin_Active.Poses.TryGetValue(g, out Pose hp0) && hp0 == Pose.Free);   // (stays off through a touch / the kiss too)   // the game's big head sphere stands far out in front of her face: our own head capsule instead
                 for (int i = 0; i < SolidParts.Length; i++)
                 {
                     var (a, b, r) = SolidParts[i];
@@ -84,12 +85,40 @@ namespace LFPoke
                     if (a == HumanBodyBones.Hips && SomeoneBetween(g)) { var sp = g.animator.GetBoneTransform(HumanBodyBones.Spine); if (sp != null) pa = Vector3.Lerp(sp.position, pb, 0.15f); }
                     if ((pb - pa).sqrMagnitude < 1e-6f) pb = pa + ta.up * 0.2f * u;   // single bone (head): a short upright capsule
                     float rad = r * u;
+                    // her head: sized by her face, not her body – it ends well behind her lips (you can reach them)
+                    if (a == HumanBodyBones.Head && MeshPick.MouthPoint(g, out var lipP))
+                    {
+                        Vector3 ax = (pb - pa).normalized; Vector3 off = lipP - pa; off -= Vector3.Dot(off, ax) * ax;
+                        if (off.magnitude > 1e-4f) rad = Mathf.Min(rad, off.magnitude * 0.7f);
+                    }
                     col.transform.SetPositionAndRotation((pa + pb) * 0.5f, Quaternion.LookRotation(pb - pa, ta.up));
                     col.radius = rad;
                     col.height = Vector3.Distance(pa, pb) + 2f * rad;
                     ShowSolid(col);
                 }
             }
+        }
+
+        // The game's "Head Collider" (a sphere) reaches way out in front of her face – you can't get to her lips, it
+        // pushes you down. In free roam in the lobby you don't collide with it (our head capsule keeps her head solid).
+        private readonly Dictionary<Giantess, Collider> _headSphere = new Dictionary<Giantess, Collider>();
+        private readonly Dictionary<Giantess, bool> _headSphereOff = new Dictionary<Giantess, bool>();
+        private void HeadSphere(Giantess g, bool off)
+        {
+            Collider me = null;
+            try { me = PlayerDriver.LocalPlayer?.controller?.m_CharacterController; } catch { }
+            if (me == null) return;
+            if (!_headSphere.TryGetValue(g, out var hc))
+            {
+                hc = null;
+                foreach (var c in g.GetComponentsInChildren<Collider>(true)) if (c.name == "Head Collider") { hc = c; break; }
+                _headSphere[g] = hc;
+            }
+            if (hc == null) return;
+            _headSphereOff.TryGetValue(g, out var was);
+            if (was == off) return;
+            Physics.IgnoreCollision(me, hc, off); _headSphereOff[g] = off;
+            if (_debug.Value) Log.LogInfo($"[Solid] {g.dialogue?.character}: game head sphere {(off ? "off" : "on")} for you");
         }
 
         // debug: see the solid capsules (translucent), to find what you bump into
@@ -227,6 +256,16 @@ namespace LFPoke
             HatSparkle(Mathf.RoundToInt(10 + 30 * _hatCharge), 0.5f);
             PlayGameSoundPitch(SoundType.ItemBlessGrab, 0.6f + 0.5f * _hatCharge, 0.95f + 0.4f * _hatCharge);
             if (_debug.Value) Log.LogInfo($"[Hat] charge {_hatCharge:P0}");
+        }
+
+        /// <summary>Her hat goes away by itself (it would be in the way, e.g. while you bounce on her chest) – and stays
+        /// away as long as this keeps being called, then 30 s more.</summary>
+        private void HatAwayNow(Giantess g)
+        {
+            if (g == null) return;
+            if (_hatG != g) { RestoreHat(); _hatCharge = 0f; _hatG = g; _hatBone = HatBone(g); if (_hatBone != null) _hatBase = _hatBone.localScale; FindHatRenderer(); if (_hatR == null) { _hatG = null; return; } }
+            if (_hatAway) _hatBackAt = Mathf.Max(_hatBackAt, Time.time + HatBackSeconds);
+            else _hatCharge = 1f;   // (UpdateHat sends it away)
         }
 
         /// <summary>Her hat is on (shown): a pat on it doesn't reach her head.</summary>

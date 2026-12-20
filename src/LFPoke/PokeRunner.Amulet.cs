@@ -141,18 +141,24 @@ namespace LFPoke
                 SayIdle(ch, ch == CharacterType.RedTwin ? AmuletTouchRed : a.blueTalks++ == 0 ? AmuletTouchBlue : AmuletPulseBlue);
             }
             if (a.charge < 1f) return;
+            AmuletFire(g, a, ch, true);
+        }
+
+        /// <summary>Full: a flash, her line, her power into your shield, and she grows. spend = uses a stored charge (a click; the bounce fills it itself).</summary>
+        private void AmuletFire(Giantess g, Amulet a, CharacterType ch, bool spend)
+        {
             // full: a flash, her line, and her power into your shield
             Sparkle(a, 60, 2.5f);
             PlayGameSoundPitch(SoundType.EnchantmentBuffSuccess, 1.2f, 1f);
-            a.flash = 1f; a.charge = 0.6f; a.readyAt = Time.time + AmuletCooldown; _amuletStore[ch] = AmuletStore(ch) - 1;
+            a.flash = 1f; a.charge = 0.6f; a.readyAt = Time.time + AmuletCooldown; if (spend) _amuletStore[ch] = AmuletStore(ch) - 1;
             var pl = PlayerDriver.LocalPlayer;
             float ratio = pl != null ? pl.GetShieldRatio : 1f;
             if (ratio < 0.999f) { a.fillUntil = Time.time + AmuletFillSeconds; PlayGameSoundPitch(SoundType.PlayerShieldHeal, 1f, 1f); _shieldFillAt = Time.time; _shieldFillColor = CrystalColor(g); }
             // the game's own magic glow (as when mana reaches her / she grows) runs over her whole body
             a.pulseAt = Time.time;   // in the crystal's colour (UpdateAmulets, over the game's own fresnel)
             // first the glow over her body, then (your shield not full) her power for you
-            SayIdle(ch, ch == CharacterType.RedTwin ? AmuletGlowRed : AmuletGlowBlue);
-            if (ratio < 0.999f) SayIdle(ch, ch == CharacterType.RedTwin ? AmuletRed : ratio < 0.5f ? AmuletBlueLow : AmuletBlue, queue: true);
+            if (spend) SayIdle(ch, ch == CharacterType.RedTwin ? AmuletGlowRed : AmuletGlowBlue);
+            if (spend && ratio < 0.999f) SayIdle(ch, ch == CharacterType.RedTwin ? AmuletRed : ratio < 0.5f ? AmuletBlueLow : AmuletBlue, queue: true);
             try
             {
                 var em = g.expressionManager;
@@ -164,6 +170,22 @@ namespace LFPoke
             catch { }
             AmuletGrowth(g);
             Log.LogInfo($"[Amulet] {ch}: activated – shield {ratio:P0}{(ratio < 0.999f ? " -> filling" : " (already full)")}");
+        }
+
+        /// <summary>Bouncing on her chest fills her pendant: it glows brighter with each landing (0..1).</summary>
+        private void AmuletBounceCharge(Giantess g, float k)
+        {
+            var a = EnsureAmulet(g); if (a == null) return;
+            a.charge = Mathf.Max(a.charge, Mathf.Clamp01(k));
+            Sparkle(a, Mathf.RoundToInt(3 + 10 * a.charge));
+            PlayGameSoundPitch(SoundType.ItemBlessGrab, 1.6f + 1.2f * a.charge, 0.6f + 0.4f * a.charge);
+        }
+
+        private void AmuletBounceFire(Giantess g)
+        {
+            var a = EnsureAmulet(g);
+            if (a == null) { AmuletGrowth(g); return; }
+            AmuletFire(g, a, g.dialogue != null ? g.dialogue.character : CharacterType.RedTwin, false);
         }
 
         private static Texture2D _sparkTex;

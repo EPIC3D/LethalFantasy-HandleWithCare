@@ -195,6 +195,7 @@ namespace LFPoke
             st.lastAt = Time.time; st.growFrom = g.scale; st.growT = 0f; st.shrinkT = -1f; st.lined = false;
             Log.LogInfo($"[Amulet] {g.dialogue?.character} grows to stage {st.stage} (x{Mathf.Pow(AmuletGrowStep, st.stage):0.00})");
             try { g.sfxManager?.PlayGrowthStart(); g.fresnelAnimation?.ApplyGrowthSmallBurst(); } catch { }
+            if (_destroyWhenGrown && !_hardened.Contains(g)) { _hardened.Add(g); HardenColliders(g); }   // grown: she breaks what she touches (as with Akipo)
             if (!running) StartCoroutine(AmuletGrowDriver(g, st));
         }
 
@@ -229,7 +230,7 @@ namespace LFPoke
                     yield return null;
                 }
             }
-            finally { _amuletGrow.Remove(g); }
+            finally { _amuletGrow.Remove(g); if (g != null && !IsGrown(g) && _hardened.Remove(g)) SoftenColliders(g); }
         }
 
         private static System.Collections.IEnumerator ScaleOver(Giantess g, float from, float to, float dur)

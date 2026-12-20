@@ -345,6 +345,7 @@ namespace LFPoke
                 if (IsAkipo(_mouthG) && Plugin_Active.Poses.TryGetValue(_mouthG, out Pose mp) && mp == Pose.Hug)
                     rot = rot * Quaternion.AngleAxis(-HugMouthAimLeft * ZoomEase(_zoom), Vector3.up) * Quaternion.AngleAxis(HugMouthAimDown * ZoomEase(_zoom), Vector3.right);
             }
+            if (KissView(ref rot)) turned = true;
             if (ListenView(ref rot)) turned = true;
             if (NestView(ref rot)) turned = true;
             if (CamJolt(out var jq)) { rot = rot * jq; turned = true; }
@@ -551,6 +552,6 @@ namespace LFPoke
         }
 
         // After every LateUpdate (the face's own animation included), just before the meshes are skinned.
-        private void OnBeforeRenderMouth() { SetMouthShapes(); ApplyKnead(); ApplySwell(); ApplyHands(); if (_skinDent.Value) Dent3D.Apply(); else Dent3D.Release(); UpdateMarks(); ApplySquint(); }   // marks last: after the cloth physics moved her breasts
+        private void OnBeforeRenderMouth() { SetMouthShapes(); ApplyKissMouth(); ApplyKnead(); ApplySwell(); ApplyRedSwell(); ApplyHands(); if (_skinDent.Value) Dent3D.Apply(); else Dent3D.Release(); UpdateMarks(); ApplySquint(); }   // marks last: after the cloth physics moved her breasts
     }
 }

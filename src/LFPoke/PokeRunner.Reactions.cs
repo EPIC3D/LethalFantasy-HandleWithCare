@@ -15,7 +15,7 @@ namespace LFPoke
 {
     public partial class PokeRunner
     {
-        private void Poke(Giantess g, bool chest, bool butt = false, bool leg = false, bool pokeEye = false, bool pokeMouth = false, float power = 1f, bool quiet = false, bool glasses = false)
+        private void Poke(Giantess g, bool chest, bool butt = false, bool leg = false, bool pokeEye = false, bool pokeMouth = false, float power = 1f, bool quiet = false, bool glasses = false, float gainMul = 1f)
         {
             if (_dropping) return;   // she's already putting you away: no more reactions piling up
             MarkBusy(g);   // any touch: her idle fidget waits
@@ -63,7 +63,7 @@ namespace LFPoke
                 motherChest = ++m.likedPokes <= _fondPokes.Value;
             }
             if (motherChest) { gain = 0f; m.pleasedAt = Time.time; }
-            gain *= Mathf.Clamp(power, 1f, 2f);   // a powered-up chest poke annoys her more
+            gain *= Mathf.Clamp(power, 1f, 2f) * gainMul;   // a powered-up chest poke annoys her more (gainMul: softer, repeated nuisances – bouncing, lingering on her lips)
             if (gain > 0f) m.flustered = (chest || butt) && !pokeEye;
             gain *= Mathf.Clamp01(sinceLast / RapidPokeSeconds);   // rapid clicking doesn't pile up faster than steady poking
             if (ch == CharacterType.Akipo && (chest || butt) && WarmStage(m, ch) >= 3 && AkipoRole() == null) gain *= 0.75f;   // still a no-go, but warmed up she's a bit more patient
@@ -337,7 +337,7 @@ namespace LFPoke
         private const int HeadpatKey = 100;
 
         private AudioSource _touchAudio, _sfxAudio;
-        private const int TouchKey = 101, PatKey = 102, BoobKey = 103, TickleKey = 104, FootKey = 105, SlapKey = 106, SqueakKey = 107, BreathKey = 109;
+        private const int TouchKey = 101, PatKey = 102, BoobKey = 103, TickleKey = 104, FootKey = 105, SlapKey = 106, SqueakKey = 107, BreathKey = 109, JumpPadKey = 110;
 
         /// <summary>F9: save every loaded AudioClip as WAV (to pick sounds by ear).</summary>
         /// <summary>Debug (F11): the player's first-person arms – renderer, bones, animator states.</summary>
@@ -443,6 +443,41 @@ namespace LFPoke
                 catch (Exception e) { Log.LogWarning($"[Cauldron] could not save {clip.name}: {e.Message}"); }
             }
         }
+        /// <summary>The shrink house's jump pad (it throws you up): grab its sound for bouncing on Red's chest; saved to
+        /// sounds/jumppad, so it is there in the lobby afterwards too.</summary>
+        internal static void CaptureJumpPad(PlayerJumpPad pad)
+        {
+            var me = Instance; if (me == null || pad == null || pad.audioRandomizer == null) return;
+            var r = pad.audioRandomizer;
+            var found = new List<AudioClip>();
+            if (r.soundClip != null) found.Add(r.soundClip);
+            if (r.soundType != SoundType.None && AudioManager.Instance != null)
+            {
+                try { var arr = AudioManager.Instance.GetRandomAudioClips(r.soundType); if (arr != null) found.AddRange(arr.Where(a => a != null)); } catch { }
+            }
+            if (found.Count == 0 && r.audioSource != null && r.audioSource.clip != null) found.Add(r.audioSource.clip);
+            found = found.Distinct().ToList();
+            Log.LogInfo($"[JumpPad] soundType={r.soundType} clip={(r.soundClip != null ? r.soundClip.name : "-")} captured={found.Count}");
+            if (found.Count == 0) return;
+            if (!me._clips.TryGetValue(JumpPadKey, out var list)) me._clips[JumpPadKey] = list = new List<AudioClip>();
+            string dir = Path.Combine(Plugin.Dir, "sounds", "jumppad");
+            foreach (var clip in found)
+            {
+                if (!list.Contains(clip)) list.Add(clip);
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    string file = Path.Combine(dir, string.Concat(clip.name.Split(Path.GetInvalidFileNameChars())) + ".wav");
+                    if (!File.Exists(file) && !me._recordingClip)
+                    {
+                        me._recordingClip = true;
+                        me.StartCoroutine(ClipRecorder.Record(clip, file, ok => { me._recordingClip = false; Log.LogInfo(ok ? $"[JumpPad] saved {file}" : $"[JumpPad] could not record {clip.name}"); }));
+                    }
+                }
+                catch (Exception e) { Log.LogWarning($"[JumpPad] could not save {clip.name}: {e.Message}"); }
+            }
+        }
+
         private AudioClip _boop, _pat;
 
         private void PlayTouch(int folderKey, string setting)

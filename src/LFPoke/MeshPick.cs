@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -465,11 +466,77 @@ namespace LFPoke
         private static readonly Dictionary<Giantess, Vector3> _mouthLocal = new Dictionary<Giantess, Vector3>();
         private static readonly Dictionary<Giantess, Transform> _mouthBone = new Dictionary<Giantess, Transform>();
 
-        /// <summary>Her mouth: the game's mouth point, a "mouth" bone, or (Akipo has neither) a spot below her eyes.</summary>
+        // Her lips, from her face mesh itself: the vertices her mouth-open shape moves only a little are the lips' rim
+        // (the corners and edges, on the lip line); their middle is the mouth. Kept on the bone that carries them.
+        private static readonly Dictionary<Giantess, (Transform bone, Vector3 local)> _lips = new Dictionary<Giantess, (Transform, Vector3)>();
+        private static readonly HashSet<Giantess> _lipsLogged = new HashSet<Giantess>();
+        private static bool LipPoint(Giantess g, out Vector3 p)
+        {
+            p = default;
+            if (!_lips.TryGetValue(g, out var lp))
+            {
+                lp = (null, Vector3.zero);
+                try
+                {
+                    foreach (var r in g.GetComponentsInChildren<SkinnedMeshRenderer>(false))   // her own, visible face (the twins carry each other's hidden one)
+                    {
+                        var m = r.sharedMesh; if (m == null || !m.isReadable || !r.enabled) continue;
+                        int idx = -1;
+                        for (int i = 0; i < m.blendShapeCount && idx < 0; i++)
+                        {
+                            string n = m.GetBlendShapeName(i).ToLowerInvariant();
+                            if (n == "mouth vore" || n == "mouth laugh" || n == "mouth o" || n == "mouth a") idx = i;
+                        }
+                        if (idx < 0) continue;
+                        var dv = new Vector3[m.vertexCount];
+                        m.GetBlendShapeFrameVertices(idx, m.GetBlendShapeFrameCount(idx) - 1, dv, null, null);
+                        float max = 0f; foreach (var d in dv) max = Mathf.Max(max, d.sqrMagnitude);
+                        if (max <= 0f) continue;
+                        max = Mathf.Sqrt(max);
+                        var verts = m.vertices; var bw = m.boneWeights; var bones = r.bones; var bind = m.bindposes;
+                        Vector3 sum = Vector3.zero; int cnt = 0; var votes = new Dictionary<int, int>();
+                        Vector3 all = Vector3.zero; float allW = 0f;
+                        for (int i = 0; i < dv.Length; i++)
+                        {
+                            float k = dv[i].magnitude / max;
+                            if (k > 0.05f) { all += verts[i] * k; allW += k; }   // everything that moves (her lower lip, jaw): pulls the point down a little
+                            if (k < 0.15f || k > 0.5f) continue;   // the rim: moved a little (not the jaw/chin swinging down)
+                            sum += verts[i]; cnt++;
+                            if (bw != null && bw.Length > i) { int b = bw[i].boneIndex0; votes[b] = votes.TryGetValue(b, out var c) ? c + 1 : 1; }
+                        }
+                        if (cnt < 4 || votes.Count == 0) continue;
+                        int bi = votes.OrderByDescending(x => x.Value).First().Key;
+                        if (bones == null || bi >= bones.Length || bones[bi] == null || bi >= bind.Length) continue;
+                        Vector3 mid = sum / cnt; if (allW > 0f) mid = Vector3.Lerp(mid, all / allW, 0.3f);
+                        lp = (bones[bi], bind[bi].MultiplyPoint3x4(mid));
+                        Plugin.Log.LogInfo($"[Mouth] {g.dialogue?.character}: lips from '{m.GetBlendShapeName(idx)}' on {r.name}: {cnt} rim vertices, bone {bones[bi].name}");
+                        break;
+                    }
+                }
+                catch (System.Exception e) { Plugin.Log.LogWarning("[Mouth] lips: " + e.Message); }
+                _lips[g] = lp;
+            }
+            if (lp.bone == null) return false;
+            p = lp.bone.TransformPoint(lp.local);
+            if (PokeRunner.DebugOn && !_lipsLogged.Contains(g))
+            {
+                _lipsLogged.Add(g);
+                var ey = Eyes(g);
+                if (ey.Length >= 2)
+                {
+                    Vector3 a = ey[0].transform.position, b = ey[1].transform.position, mid = (a + b) * 0.5f; float sep = Vector3.Distance(a, b);
+                    Plugin.Log.LogInfo($"[Mouth] {g.dialogue?.character}: lips {Vector3.Distance(p, mid) / sep:0.00} eye-widths from between her eyes");
+                }
+            }
+            return true;
+        }
+
+        /// <summary>Her mouth: her lips from the face mesh, else the game's mouth point, a "mouth" bone, or a spot below her eyes.</summary>
         internal static bool MouthPoint(Giantess g, out Vector3 p)
         {
             p = default;
             if (g == null) return false;
+            if (LipPoint(g, out p)) return true;
             if (g.mouthTransform != null) { p = g.mouthTransform.position; return true; }
             if (!_mouthBone.TryGetValue(g, out var t))
             {
@@ -514,7 +581,17 @@ namespace LFPoke
                     return HasGlasses(g) ? BodyPart.Glasses : BodyPart.Eye;
             bool hasMouth = MouthPoint(g, out var mouthP);
             if (LogFace) Plugin.Log.LogInfo($"[Mouth] {g.dialogue?.character} face hit: mouth {(!hasMouth ? "missing" : (Across(mouthP) / eyeSep).ToString("0.00") + " eye-widths away (zone " + MouthSize.ToString("0.00") + ")")}");
-            if (hasMouth && Across(mouthP) < eyeSep * MouthSize) return BodyPart.Mouth;
+            if (hasMouth && eyes.Length >= 2)
+            {
+                // her mouth is wide and low: an ellipse around her lips
+                Vector3 d = point - mouthP; d -= Vector3.Dot(d, view) * view;
+                Vector3 across = eyes[1].transform.position - eyes[0].transform.position; across -= Vector3.Dot(across, view) * view;
+                float ax = across.sqrMagnitude > 1e-8f ? Vector3.Dot(d, across.normalized) : 0f;
+                float ay = Mathf.Sqrt(Mathf.Max(0f, d.sqrMagnitude - ax * ax));
+                float sc = MouthSize / 0.45f;   // (the config's zone size scales the whole ellipse)
+                if (new Vector2(ax / (0.45f * sc), ay / (0.2f * sc)).magnitude < eyeSep) return BodyPart.Mouth;   // about her lips: wide, not tall
+            }
+            else if (hasMouth && Across(mouthP) < eyeSep * MouthSize) return BodyPart.Mouth;
             return BodyPart.Face;
         }
 

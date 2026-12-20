@@ -17,7 +17,7 @@ namespace LFPoke
     /// Lobby fun: while a giantess holds the player in the lobby (level select) and follows the mouse,
     /// clicking her face makes her react, getting more annoyed with every poke (Warcraft 2 style).
     /// </summary>
-    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.8.1")]
+    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.9.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -36,6 +36,7 @@ namespace LFPoke
             go.AddComponent<PokeRunner>();
             var harmony = new Harmony("com.epicopy.lfpoke");
             harmony.PatchAll(typeof(Patches));
+            harmony.PatchAll(typeof(KissQuietPatch));
             LobbyBodyGrab.Bind(Config);
             harmony.PatchAll(typeof(LobbyBodyGrab));
             Log.LogInfo("Handle With Care loaded.");

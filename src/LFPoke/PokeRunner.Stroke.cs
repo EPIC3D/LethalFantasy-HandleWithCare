@@ -370,6 +370,7 @@ namespace LFPoke
                 if (ear) _earUntil = Time.time + 0.9f;
                 _onEar = _strokeFace && (ear || Time.time < _earUntil);   // slipping off onto her hair for a moment: no jerk back
                 if (_strokeFoot && !_strokeLeg && h.part == BodyPart.Foot) NoteFootHit(h.point, h.normal, h.bone);
+                if (_strokeFoot && !_strokeLeg && h.part == BodyPart.Foot && ((WearsShoes(g) && !OpenTopped(g)) || IsFootwear(g, h.renderer))) return false;   // her shoes (back on): not through them
                 if (_strokeFoot) return _strokeLeg ? h.part == BodyPart.Leg : h.part == BodyPart.Foot;
                 if (_strokeFace)
                 {
@@ -545,7 +546,9 @@ namespace LFPoke
 
         private void UpdateStroke()
         {
+            UpdateKiss();
             if (_strokeG == null) return;
+            if (_strokeFace) HoldFidgets(_strokeG);   // her face in your hands: no idle animation starts meanwhile
             bool twoHanded = false;   // face, legs, head: one button, as before
             if (twoHanded && BothHeld) { _massageSeen = true; _strokeMoved = true; }      // a massage: no poke when you let go
             if (twoHanded ? !AnyHeld : !Input.GetMouseButton(0))
@@ -894,6 +897,7 @@ namespace LFPoke
         private void ApplyReply()
         {
             if (_replyG == null) return;
+            if (Plugin_Active.Poses.TryGetValue(_replyG, out Pose rp0) && rp0 == Pose.Free) return;   // free roam: no head gestures (only when she holds you)
             float e = Time.time - _replyAt, len = _replyNo ? ReplyNoSeconds : ReplyYesSeconds;
             if (!_replyNo)
             {
@@ -944,6 +948,7 @@ namespace LFPoke
         {
             // only hovering (not while you stroke): the gestures are about what she expects from your hand
             Giantess hover = _strokeG == null ? _pokeCenterG : null;
+            if (hover != null && Plugin_Active.Poses.TryGetValue(hover, out Pose wp0) && wp0 == Pose.Free) hover = null;   // free roam: no wary lean / head gestures
             BodyPart part = hover != null ? _pokePart : BodyPart.None;
             bool lean = false, no = false, yes = false;
             Mood m = null;

@@ -17,6 +17,7 @@ namespace LFPoke
     {
         // ---------------------------------------------------------------- settings (BepInEx/config/com.epicopy.lfpoke.cfg)
         private ConfigEntry<bool> _enabled, _checkUI, _debug;
+        internal static bool DebugOn;   // (for the static helpers: the debug switch as it is now)
         private ConfigEntry<float> _reactionSeconds, _calmDelay, _calmPerSecond, _volume;
         private ConfigEntry<string> _thresholds;
         private ConfigEntry<bool> _chestEnabled, _headEnabled;

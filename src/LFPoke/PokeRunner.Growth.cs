@@ -153,7 +153,7 @@ namespace LFPoke
                 var setup = SetupManager.Instance;
                 if (setup != null && LobbyMaxScale.TryGetValue(g, out float max)) setup.gts_MaxScale = max;
                 if (g.growth != null) g.growth.reachedScaleCap = true;
-                SoftenColliders(g); _hardened.Remove(g);
+                if (!(Instance != null && Instance._amuletGrow.ContainsKey(g))) { SoftenColliders(g); _hardened.Remove(g); }   // (still amulet-grown: that one softens her at its end)
                 LobbyBehaviour.Remove(g); LobbyMaxScale.Remove(g); BaseScale.Remove(g); BasePose.Remove(g);
                 Log.LogInfo($"[Grow] {g.dialogue?.character} back to normal (behaviour {ai?.currentBehaviour?.GetType().Name ?? "none"})");
             }
@@ -757,7 +757,7 @@ namespace LFPoke
             try
             {
                 var shoe = g.variation?.currentShoeVariation;
-                if (shoe == null || ShoesAway(g)) return false;   // magicked off (Red): her feet are bare(-stockinged) for now
+                if (shoe == null || ShoesAway(g)) return false;   // magicked off (twins): her feet are bare(-stockinged) for now
                 return shoe.shoeType != ShoeType.Bare && shoe.shoeType != ShoeType.Socks;
             }
             catch { return false; }
@@ -865,7 +865,7 @@ namespace LFPoke
                     default: return true;                                               // bare legs, short socks
                 }
             }
-            string[] cover = { "hair", "sock", "stocking", "tight", "hose", "shoe", "boot", "heel", "geta", "slipper", "pokkuri", "skirt", "dress", "cloth", "outfit", "pant", "short", "shirt", "top", "bra", "swim", "uniform", "apron", "coat", "jacket" };
+            string[] cover = { "hair", "sock", "stocking", "tight", "hose", "shoe", "boot", "heel", "geta", "slipper", "pokkuri", "skirt", "dress", "cloth", "outfit", "pant", "short", "shirt", "top", "bra", "swim", "uniform", "apron", "coat", "jacket", "glove" };
             foreach (var k in cover) if (n.Contains(k)) return false;
             if (h.part == BodyPart.Foot)
             {
@@ -874,9 +874,9 @@ namespace LFPoke
             return true;
         }
 
-        private static bool IsFootwear(string mesh)
+        private static bool IsFootwear(Giantess g, string mesh)
         {
-            if (string.IsNullOrEmpty(mesh) || (_shoesAway && _shoeG != null)) return false;   // (shoes magicked off: nothing there to hit)
+            if (string.IsNullOrEmpty(mesh) || ShoesAway(g)) return false;   // (her shoes magicked off: nothing there to hit)
             string n = mesh.ToLowerInvariant();
             string[] open = { "leg", "feet", "foot", "body", "bare", "skin", "decal", "sock", "stocking", "tight", "pantyhose", "hose" };
             foreach (var k in open) if (n.Contains(k)) return false;

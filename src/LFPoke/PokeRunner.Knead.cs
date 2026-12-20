@@ -334,6 +334,7 @@ namespace LFPoke
 
         private void RestoreKnead()
         {
+            RestoreRedSwell();
             if (_swellApplied) { _swellApplied = false; try { if (_swellL != null) { _swellL.localScale = _swellL0; _swellL.localPosition = _swellLp; } if (_swellR != null) { _swellR.localScale = _swellR0; _swellR.localPosition = _swellRp; } } catch { } }
             if (!_kneadApplied) return;
             _kneadApplied = false;

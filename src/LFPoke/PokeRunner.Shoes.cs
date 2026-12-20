@@ -6,88 +6,94 @@ namespace LFPoke
 {
     public partial class PokeRunner
     {
-        // ---------------------------------------------------------------- Red's shoes make way, like her hat
-        // Click a shoe: it charges with magic; the second click and both shoes vanish in a puff (the outfit itself is
-        // untouched – only not drawn). Bare(-stockinged) feet: tickles and foot rubs reach her. Back 30 s after your
-        // hands leave her feet, and always out of the lobby.
-        private static Giantess _shoeG;
-        private static bool _shoesAway;
-        private readonly List<Renderer> _shoeRs = new List<Renderer>();
-        private float _shoeCharge, _shoeFlickAt = -1f; private static float _shoeBackAt; private static bool _shoesOutfitDirty;
+        // ---------------------------------------------------------------- the twins' shoes make way, like Red's hat
+        // Click a shoe: it charges with magic; the second click and both shoes vanish in a puff – she is put into the
+        // game's own bare-foot set for the time (her outfit choice is not saved). Bare feet: tickles and foot rubs reach
+        // her. Back 30 s after your hands leave her feet, and always out of the lobby. Each twin on her own.
+        private sealed class ShoeState
+        {
+            public bool away, swapped;
+            public float charge, backAt;
+            public readonly List<Renderer> rs = new List<Renderer>();
+            public ShoeVariation origShoe; public SkinVariation origSkin; public SkinVariationItem origItem;
+            public float origY; public GiantessFootStats origStats;
+        }
+        private static readonly Dictionary<Giantess, ShoeState> _shoes = new Dictionary<Giantess, ShoeState>();
+        private static bool _feetApplying, _shoesOutfitDirty;
         private ParticleSystem _shoeSparks;
-        private const float ShoeBackSeconds = 30f, ShoeFlicker = 1.0f;
+        private const float ShoeBackSeconds = 30f;
 
         /// <summary>Her shoes are off right now (tickles and rubs reach her feet).</summary>
-        private static bool ShoesAway(Giantess g) => _shoesAway && _shoeG == g && g != null;
+        private static bool ShoesAway(Giantess g) => g != null && _shoes.TryGetValue(g, out var s) && s.away;
 
-        private static bool ShoesCanGo(Giantess g) => g != null && g.dialogue != null && g.dialogue.character == CharacterType.RedTwin;
+        private static bool ShoesCanGo(Giantess g) => g != null && g.dialogue != null && (g.dialogue.character == CharacterType.RedTwin || g.dialogue.character == CharacterType.BlueTwin);
 
-        /// <summary>A click on Red's shoe: true = handled (charging / gone).</summary>
+        /// <summary>A click on a twin's shoe: true = handled (charging / gone).</summary>
         private bool ShoeClick(Giantess g, Vector3 at)
         {
             if (!ShoesCanGo(g)) return false;
-            if (_shoesAway && _shoeG == g) return false;
-            if (_shoeG != g) { RestoreShoes(); _shoeG = g; FindShoeRenderers(); if (_shoeRs.Count == 0) { _shoeG = null; return false; } }
-            _shoeCharge = Mathf.Min(1.05f, _shoeCharge + 0.55f);
-            ShoeSparkle(at, Mathf.RoundToInt(10 + 30 * _shoeCharge), 0.5f);
-            PlayGameSoundPitch(SoundType.ItemBlessGrab, 0.6f + 0.5f * _shoeCharge, 0.95f + 0.4f * _shoeCharge);
-            if (_debug.Value) Log.LogInfo($"[Shoes] charge {_shoeCharge:P0}");
+            if (!_shoes.TryGetValue(g, out var s))
+            {
+                s = new ShoeState();
+                FindShoeRenderers(g, s.rs);
+                if (s.rs.Count == 0) return false;
+                _shoes[g] = s;
+            }
+            if (s.away) return false;
+            s.charge = Mathf.Min(1.05f, s.charge + 0.55f);
+            ShoeSparkle(at, Mathf.RoundToInt(10 + 30 * s.charge), 0.5f, s);
+            PlayGameSoundPitch(SoundType.ItemBlessGrab, 0.6f + 0.5f * s.charge, 0.95f + 0.4f * s.charge);
+            if (_debug.Value) Log.LogInfo($"[Shoes] {g.dialogue?.character}: charge {s.charge:P0}");
             return true;
         }
 
-        private void FindShoeRenderers()
+        private static void FindShoeRenderers(Giantess g, List<Renderer> into)
         {
-            _shoeRs.Clear();
+            into.Clear();
             try
             {
-                var v = _shoeG?.variation?.currentShoeVariation;
+                var v = g?.variation?.currentShoeVariation;
                 if (v?.renderers != null)
                     foreach (var go in v.renderers)
-                        if (go != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) if (!(r is ParticleSystemRenderer)) _shoeRs.Add(r);
+                        if (go != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) if (!(r is ParticleSystemRenderer)) into.Add(r);
             }
             catch { }
-            Log.LogInfo($"[Shoes] {_shoeG?.dialogue?.character}: " + string.Join(", ", _shoeRs.ConvertAll(x => x.name)));
+            Log.LogInfo($"[Shoes] {g?.dialogue?.character}: " + string.Join(", ", into.ConvertAll(x => x.name)));
         }
 
+        /// <summary>The player changed an outfit: the game just applied a whole set – keep it, drop our swaps.</summary>
+        internal static void ShoesOutfitChanged() { if (_feetApplying) return; _shoesOutfitDirty = true; }
+
         // The real thing: hiding the shoe mesh leaves no foot (the leg mesh is cut where the shoe goes). So for the time
-        // they are off we put her into the game's own bare-foot set (shoes + legwear), the way its outfit code does –
-        // without saving it (her outfit choice stays), and back afterwards.
-        private static ShoeVariation _feetOrigShoe; private static SkinVariation _feetOrigSkin; private static SkinVariationItem _feetOrigItem;
-        private static float _feetOrigY; private static GiantessFootStats _feetOrigStats; private static bool _feetSwapped, _feetApplying;
-
-        private static void ForgetFeetSwap() { _feetSwapped = false; _feetOrigShoe = null; _feetOrigSkin = null; _feetOrigItem = null; _feetOrigStats = null; }
-
-        /// <summary>The player changed her outfit while barefoot: the game just applied a whole set – keep it, drop our swap.</summary>
-        internal static void ShoesOutfitChanged() { if (_feetApplying || !_feetSwapped) return; ForgetFeetSwap(); _shoesAway = false; _shoeBackAt = 0f; _shoesOutfitDirty = true; }
-
-        private bool BareFeet(Giantess g, bool bare)
+        // they are off we put her into the game's own bare-foot set (shoes + legwear), the way its outfit code does.
+        private bool BareFeet(Giantess g, ShoeState s, bool bare)
         {
             try
             {
                 var v = g.variation; if (v == null) return false;
                 if (bare)
                 {
-                    if (_feetSwapped) return true;
+                    if (s.swapped) return true;
                     var shoe = v.shoeVariations.FirstOrDefault(x => x.shoeType == ShoeType.Bare);
                     var skin = v.skinVariations.FirstOrDefault(x => x.skinType == SkinType.Bare && x.VerifyItem(ShoeType.Bare))
                             ?? v.skinVariations.FirstOrDefault(x => x.VerifyItem(ShoeType.Bare));
-                    if (shoe == null || skin == null) { Log.LogInfo("[Shoes] no bare-foot set for her"); return false; }
-                    _feetOrigShoe = v.currentShoeVariation; _feetOrigSkin = v.currentSkinVariation; _feetOrigItem = v.currentSkinVariationItem;
-                    _feetOrigY = g.yOffset; _feetOrigStats = g.footStats;
-                    ApplyFeet(g, _feetOrigShoe, _feetOrigSkin, shoe, skin);
-                    _feetSwapped = true;
-                    Log.LogInfo($"[Shoes] bare feet: {_feetOrigShoe.shoeType}/{_feetOrigSkin.skinType} -> {shoe.shoeType}/{skin.skinType}");
+                    if (shoe == null || skin == null) { Log.LogInfo($"[Shoes] {g.dialogue?.character}: no bare-foot set"); return false; }
+                    s.origShoe = v.currentShoeVariation; s.origSkin = v.currentSkinVariation; s.origItem = v.currentSkinVariationItem;
+                    s.origY = g.yOffset; s.origStats = g.footStats;
+                    ApplyFeet(g, s.origShoe, s.origSkin, shoe, skin);
+                    s.swapped = true;
+                    Log.LogInfo($"[Shoes] {g.dialogue?.character} bare feet: {s.origShoe.shoeType}/{s.origSkin.skinType} -> {shoe.shoeType}/{skin.skinType}");
                 }
                 else
                 {
-                    if (!_feetSwapped) return true;
+                    if (!s.swapped) return true;
                     try
                     {
-                        ApplyFeet(g, v.currentShoeVariation, v.currentSkinVariation, _feetOrigShoe, _feetOrigSkin);
-                        g.yOffset = _feetOrigY; g.footStats = _feetOrigStats;
+                        ApplyFeet(g, v.currentShoeVariation, v.currentSkinVariation, s.origShoe, s.origSkin);
+                        g.yOffset = s.origY; g.footStats = s.origStats;
                     }
-                    finally { ForgetFeetSwap(); }   // (never retried on a broken state)
-                    Log.LogInfo("[Shoes] her own shoes back");
+                    finally { s.swapped = false; }   // (never retried on a broken state)
+                    Log.LogInfo($"[Shoes] {g.dialogue?.character}: her own shoes back");
                 }
                 return true;
             }
@@ -109,56 +115,67 @@ namespace LFPoke
             if (shoe.footStats != null) g.footStats = shoe.footStats;
             skin.SetState(true, shoe.shoeType);
             g.yOffset = shoe.yOffset;
+            // Armature.Setup cleaned up the old feet's mesh colliders; the game's SetupOutfit then sets up the new
+            // ones – without this her feet aren't solid to you any more
+            foreach (var ik in new[] { g.giantessIK.leftFootIK, g.giantessIK.rightFootIK })
+            {
+                var cols = ik?.armature?.footType?.allDynamicStaticColliders;
+                if (cols != null) foreach (var c in cols) if (c != null) try { c.Setup(); } catch (System.Exception e) { Log.LogWarning("[Shoes] foot collider: " + e.Message); }
+            }
             } finally { _feetApplying = false; }
             try { ForgetOutfit(); } catch { }   // new leg meshes: pick cache + dents
         }
 
-        private void ShowShoes(bool on)
+        /// <summary>Anything going on with her right now (a stroke, kneading, a wind-up, she holds/hugs you, a touch
+        /// within the last moment): what was magicked off stays off – the 30 s count only from when it's over.</summary>
+        private void HoldOffWhileBusy(Giantess g, ref float backAt)
         {
-            foreach (var r in _shoeRs) if (r != null) { r.enabled = on; r.forceRenderingOff = !on; }   // every frame: off = not drawn and not picked
+            float now = Time.time;
+            bool busy = _strokeG == g || _kneadG == g || _chargeG == g
+                     || (Plugin_Active.Poses.TryGetValue(g, out Pose p) && p != Pose.Free);
+            if (busy) backAt = Mathf.Max(backAt, now + ShoeBackSeconds);
+            if (_busyUntil.TryGetValue(g, out var bu)) backAt = Mathf.Max(backAt, bu - 15f + ShoeBackSeconds);   // (MarkBusy: last touch + 15 s)
         }
 
-        private void RestoreShoes()
-        {
-            if (_feetSwapped && _shoeG != null) BareFeet(_shoeG, false);
-            ForgetFeetSwap();   // (also when she's gone: never put a dead outfit back on a new her)
-            _shoesAway = false; _shoeCharge = 0f; _shoeFlickAt = -1f; _shoeBackAt = 0f;
-            _shoeRs.Clear(); _shoeG = null;
-        }
-
+        private readonly List<Giantess> _shoeDrop = new List<Giantess>();
         private void UpdateShoes()
         {
-            _shoeCharge = Mathf.MoveTowards(_shoeCharge, 0f, Time.deltaTime * 0.12f);
-            if (_shoesOutfitDirty) { _shoesOutfitDirty = false; RestoreShoes(); return; }   // she was dressed anew: start over with her new shoes
-            if (!ReferenceEquals(_shoeG, null) && _shoeG == null) { RestoreShoes(); return; }   // she was destroyed (scene change)
-            if (_shoeG == null) return;
-            if (_shoeRs.Count == 0 || !InLobbyNow) { RestoreShoes(); return; }
-            if (!_shoesAway && _shoeFlickAt < 0f && _shoeCharge <= 0f) { RestoreShoes(); return; }
-            bool feet = _strokeG == _shoeG && _strokeFoot;
-            if (_shoesAway && feet) _shoeBackAt = Time.time + ShoeBackSeconds;   // gone: stays gone while you rub her feet
-            if (_shoesAway && _life.TryGetValue(_shoeG, out var sl) && (sl.spreadW > 0f || sl.clampW > 0f)) _shoeBackAt = Time.time + ShoeBackSeconds;   // her legs open (or shut on you): they stay off till that's over
-            if (!_shoesAway && _shoeCharge >= 0.99f) { _shoeBackAt = Time.time + ShoeBackSeconds; _shoeCharge = 0f; }
-            bool away = Time.time < _shoeBackAt;
-            if (away != _shoesAway)
+            if (_shoes.Count == 0) { _shoesOutfitDirty = false; return; }
+            bool dirty = _shoesOutfitDirty; _shoesOutfitDirty = false;
+            bool lobby = InLobbyNow;
+            var drop = _shoeDrop; drop.Clear();
+            foreach (var kv in _shoes)
             {
-                foreach (var r in _shoeRs) if (r != null) ShoeSparkle(r.bounds.center, 50, 1.2f);
-                if (!BareFeet(_shoeG, away)) { RestoreShoes(); return; }   // no bare-foot set: leave her shoes alone
-                _shoesAway = away; _shoeFlickAt = -1f;   // swapped in a puff of magic (no flicker: the meshes are different now)
+                var g = kv.Key; var s = kv.Value;
+                if (g == null) { drop.Add(g); continue; }   // destroyed (scene change): never put a dead outfit back
+                // dressed anew by the player while barefoot: keep her new set, start over with her new shoes
+                if (dirty) { if (s.swapped && g.variation?.currentShoeVariation?.shoeType != ShoeType.Bare) s.swapped = false; drop.Add(g); }
+                if (!lobby) { drop.Add(g); continue; }
+                s.charge = Mathf.MoveTowards(s.charge, 0f, Time.deltaTime * 0.12f);
+                if (!s.away && s.charge <= 0f) { drop.Add(g); continue; }
+                bool feet = _strokeG == g && _strokeFoot;
+                if (s.away && feet) s.backAt = Time.time + ShoeBackSeconds;   // gone: stays gone while you rub her feet
+                if (s.away) HoldOffWhileBusy(g, ref s.backAt);
+                if (s.away && _life.TryGetValue(g, out var sl) && (sl.spreadW > 0f || sl.clampW > 0f)) s.backAt = Time.time + ShoeBackSeconds;   // her legs open (or shut on you): they stay off till that's over
+                if (!s.away && s.charge >= 0.99f) { s.backAt = Time.time + ShoeBackSeconds; s.charge = 0f; }
+                bool away = Time.time < s.backAt;
+                if (away == s.away) continue;
+                foreach (var r in s.rs) if (r != null) ShoeSparkle(r.bounds.center, 50, 1.2f, s);
+                if (!BareFeet(g, s, away)) { drop.Add(g); continue; }   // no bare-foot set: leave her shoes alone
+                s.away = away;
+                if (!away) { if (feet) _strokeG = null; drop.Add(g); }   // back on: a rub can't go on through them
                 PlayGameSoundPitch(away ? SoundType.EnchantmentFinalCall : SoundType.GameplayEnchantmentCollect, 1f, away ? 1.2f : 0.95f);
-                Log.LogInfo($"[Shoes] {_shoeG.dialogue?.character}: shoes {(away ? "vanish" : "are back")}");
+                Log.LogInfo($"[Shoes] {g.dialogue?.character}: shoes {(away ? "vanish" : "are back")}");
             }
-            if (_shoeFlickAt >= 0f)
+            foreach (var g in drop)
             {
-                // a short flicker as they go / come back
-                float t = (Time.time - _shoeFlickAt) / ShoeFlicker;
-                if (t >= 1f) { _shoeFlickAt = -1f; ShowShoes(!away); if (!away) RestoreShoes(); return; }
-                ShowShoes(Mathf.Repeat(t * 8f, 1f) < (away ? 1f - t : t));
-                if (Random.value < 0.3f) foreach (var r in _shoeRs) if (r != null) { ShoeSparkle(r.bounds.center, 3, 0.8f); break; }
-                return;
+                if (!_shoes.TryGetValue(g, out var s)) continue;
+                if (s.swapped && g != null) BareFeet(g, s, false);
+                _shoes.Remove(g);
             }
         }
 
-        private void ShoeSparkle(Vector3 at, int n, float spread)
+        private void ShoeSparkle(Vector3 at, int n, float spread, ShoeState s)
         {
             try
             {
@@ -166,7 +183,7 @@ namespace LFPoke
                 if (_shoeSparks == null) { _shoeSparks = MakeSparks(null, c); if (_shoeSparks != null) DontDestroyOnLoad(_shoeSparks.gameObject); }
                 if (_shoeSparks == null) return;
                 float sz = 0.15f;
-                try { if (_shoeRs.Count > 0 && _shoeRs[0] != null) sz = Mathf.Max(0.05f, _shoeRs[0].bounds.extents.magnitude * 0.5f); } catch { }
+                try { if (s.rs.Count > 0 && s.rs[0] != null) sz = Mathf.Max(0.05f, s.rs[0].bounds.extents.magnitude * 0.5f); } catch { }
                 var main = _shoeSparks.main;
                 main.startColor = new ParticleSystem.MinMaxGradient(Color.Lerp(c, Color.white, 0.5f), c);
                 main.startSize = new ParticleSystem.MinMaxCurve(sz * 0.06f, sz * 0.15f);

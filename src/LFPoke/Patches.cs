@@ -51,6 +51,13 @@ namespace LFPoke
         }
 
         /// <summary>Your ear on her tummy: the mouse doesn't turn you (no aim update at all, so nothing builds up for later).</summary>
+        /// <summary>Stuck inside her (bounce): count as "under a roof", so the TTS (and the game) muffle what you hear.</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(PlayerDriver), "Update")]
+        private static void PlayerUnderRoof(PlayerDriver __instance)
+        {
+            if (PokeRunner.MuffledInside && __instance == PlayerDriver.LocalPlayer) __instance.underRoof = true;
+        }
+
         [HarmonyPrefix, HarmonyPatch(typeof(PlayerDriver), "UpdateAim", new System.Type[] { typeof(Vector3) })]
         private static bool NoAimWhileListening(PlayerDriver __instance) => !(PokeRunner.ListenFreeze && __instance == PlayerDriver.LocalPlayer);
 
@@ -67,10 +74,33 @@ namespace LFPoke
             catch { }
         }
 
+        /// <summary>Stuck inside her (bounce): the game's own prompt line only says how to struggle (no "E: Call").</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(InteractionDriver), nameof(InteractionDriver.GetTargetItemPrompt))]
+        private static void StrugglePrompt(ref string __result)
+        {
+            try
+            {
+                if (!PokeRunner.StuckInside) return;
+                __result = PokeRunner.StrugglePromptShown ? string.Format(Localization.GetString("GAMEPLAY_PRESS"), KiriInputManager.Instance.GetKeyStringQuick(KiriKey.Jump)) + ": Struggle" : "";
+            }
+            catch { }
+        }
+
+        /// <summary>Stuck inside her: the game's Interact / Use keys do nothing (no pickup in the dark).</summary>
+        [HarmonyPrefix, HarmonyPatch(typeof(KiriInputManager), nameof(KiriInputManager.GetKeyDown))]
+        private static bool NoUseKeyDown(KiriKey key, ref bool __result) { if (PokeRunner.StuckInside && (key == KiriKey.Interact || key == KiriKey.Use)) { __result = false; return false; } return true; }
+        [HarmonyPrefix, HarmonyPatch(typeof(KiriInputManager), nameof(KiriInputManager.GetKey))]
+        private static bool NoUseKey(KiriKey key, ref bool __result) { if (PokeRunner.StuckInside && (key == KiriKey.Interact || key == KiriKey.Use)) { __result = false; return false; } return true; }
+
+        /// <summary>Stuck inside her: no picking up / calling / anything with "E".</summary>
+        [HarmonyPrefix, HarmonyPatch(typeof(InteractionDriver), nameof(InteractionDriver.OnParentUpdate))]
+        private static bool NoInteractWhileStuck() => !PokeRunner.StuckInside;
+
         /// <summary>Show the game's pointing / open-hand cursor while you aim at a spot of her you can poke / stroke.</summary>
         [HarmonyPostfix, HarmonyPatch(typeof(InteractionDriver), nameof(InteractionDriver.GetInteractableType))]
         private static void HoverCursor(ref InteractableType __result)
         {
+            if (PokeRunner.StuckInside) { __result = InteractableType.None; return; }
             if (__result == InteractableType.None && PokeRunner.HoverIcon != InteractableType.None) __result = PokeRunner.HoverIcon;
         }
 
@@ -167,7 +197,7 @@ namespace LFPoke
         [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.ToggleAccessoryString))]
         [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.RepairMeshes))]
         [HarmonyPatch(typeof(GiantessVariation), nameof(GiantessVariation.Setup))]
-        static void OutfitChanged() { try { PokeRunner.ShoesOutfitChanged(); PokeRunner.ForgetOutfit(); } catch { } }
+        static void OutfitChanged() { try { PokeRunner.ShoesOutfitChanged(); PokeRunner.GarmentsOutfitChanged(); PokeRunner.ForgetOutfit(); } catch { } }
 
         private static float ShrunkClimbK()
         {
@@ -233,6 +263,12 @@ namespace LFPoke
             try { PokeRunner.CaptureCauldron(__instance); } catch (Exception e) { Plugin.Log.LogWarning("[Cauldron] " + e.Message); }
         }
 
+        [HarmonyPostfix, HarmonyPatch(typeof(PlayerJumpPad), "Awake")]
+        private static void JumpPadAwake(PlayerJumpPad __instance)
+        {
+            try { PokeRunner.CaptureJumpPad(__instance); } catch (Exception e) { Plugin.Log.LogWarning("[JumpPad] " + e.Message); }
+        }
+
         private static void Mark(Giantess g, Pose pose)
         {
             if (g == null) return;
@@ -277,5 +313,15 @@ namespace LFPoke
             Plugin_Active.HeldFrame = Time.frameCount;
             if (__instance.state == GiantessBehaviourGrabPlayerBackground.BehaviourState.LevelSelect) Mark(giantessAI.giantess, Pose.Hold);
         }
+    }
+
+    /// <summary>Her lips are busy with your hand: no line from anyone (her mouth would start talking).</summary>
+    [HarmonyPatch]
+    internal static class KissQuietPatch
+    {
+        static IEnumerable<System.Reflection.MethodBase> TargetMethods() =>
+            typeof(DialogueManager).GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
+                .Where(m => m.Name == "AddDialgoue" || m.Name == "AddDialgoueGroup" || m.Name == "AddDialgoueSmall");
+        static bool Prefix() => !PokeRunner.KissQuiet;
     }
 }

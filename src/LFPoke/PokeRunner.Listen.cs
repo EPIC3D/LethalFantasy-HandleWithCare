@@ -69,7 +69,7 @@ namespace LFPoke
             bool on = _listenG != null && _listenOn;
             _listenW = Mathf.MoveTowards(_listenW, on ? 1f : 0f, Time.deltaTime * (on ? 1f / 0.7f : 1f / 0.6f));
             ListenArms(_listenW > 0f || _nestW > 0f);
-            if (!on && _listenW <= 0f) { if (!_nestHeartOn) ListenHeartOff(); _listenG = null; if (_listenLoop != null && _listenLoop.isPlaying) _listenLoop.Stop(); return; }
+            if (!on && _listenW <= 0f) { if (!_nestHeartOn && !_bHeartOn) ListenHeartOff(); /* (the nest / the stuck-in-her-chest beat keeps its pace) */ _listenG = null; if (_listenLoop != null && _listenLoop.isPlaying) _listenLoop.Stop(); return; }
             var g = _listenG;
             if (g == null) return;
 
