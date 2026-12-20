@@ -33,7 +33,7 @@ Push your luck too far and she will make you regret it. Handle with care.
 - **Lines** are existing game lines, picked per character and situation (around
   360). They appear in the normal dialogue box in your game language, and are
   voiced if [LethalFantasy-TTS](https://github.com/EPIC3D/LethalFantasy-TTS) is
-  installed. The same line never comes twice in a row.
+  installed (0.5.2 or newer for the full experience). The same line never comes twice in a row.
 - **Each character has her own personality:**
 
   | | Akipo – young, innocent, shy | Red – extroverted, vain, flirty | Blue – introverted |

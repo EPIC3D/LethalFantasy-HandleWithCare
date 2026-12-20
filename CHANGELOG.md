@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+**Something you might like**
+
+- Her lips are not only for looking at. Linger there, and mind your hand.
+  (Inspired by IwillSunder's "Something you might like Part 5" –
+  [patreon.com/cw/Iwillsunder](https://www.patreon.com/cw/Iwillsunder).)
+- Some cushions are better than others. Red's are springy – if she allows it. Her pendant keeps count.
+- Like their hats, the twins' shoes, coats and gloves can make way for a moment. Be persistent.
+- What goes up must come down – not always where you planned. If you end up somewhere snug,
+  nobody may notice you are gone. Let them know.
+- Not every invitation is open to strangers. Earn her trust first, or learn why you should have.
+  Patience is a virtue; so is keeping still.
+- Big enough, and a careless body is no longer gentle with the lobby.
+
+**Fixes and polish**
+
+- The 3D hands sit better: shoulders below your eyes instead of at your ears, the palm centred on
+  your cursor, the right way round, and fingers curl around what they touch instead of passing
+  through it. In free roam they follow your cursor off her face and down her neck. Arms no longer
+  show where they shouldn't.
+- Her lips are found on her face itself, so touching them is more precise. In free roam her head no
+  longer pushes you away before you reach them.
+- In free roam she no longer nods, leans or turns into your hand – that is for when she holds you.
+  While your hands are on her face, no idle animation starts underneath them.
+- Garments that step aside stay away while you are busy with her, come back where they belong,
+  respect an outfit you change meanwhile, and never follow you into a mission. Bare feet stay solid,
+  and your hand no longer slips through shoes that are back on.
+- Busy moments no longer overlap: one thing at a time.
+
+**Works best with**
+
+- [LethalFantasy-TTS](https://github.com/EPIC3D/LethalFantasy-TTS) **0.5.2 or newer** for the full experience:
+  voices now sound muffled in the snug moments. Older TTS versions still work, just without that.
+
 ## 0.8.1 – softer landings
 
 Tested against LethalFantasy beta 1.0.3.
