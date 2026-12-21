@@ -27,6 +27,8 @@ Push your luck too far and she will make you regret it. Handle with care.
 | Keep poking while she is mad | She has had enough. Find out. |
 | Be patient, gentle and curious | There is a lot more. We won't tell you what. |
 
+Stuck? There is a [spoiler cheat sheet](docs/SPOILERS.md) – but try to find things out yourself first.
+
 - **Real hitboxes:** the click is tested against the character's own 3D model in
   her current pose, so it works in every camera view and pose.
 - **Expressions** use the game's own dialogue-portrait faces, shown on the 3D model.
