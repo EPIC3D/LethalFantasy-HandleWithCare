@@ -127,6 +127,7 @@ namespace LFPoke
         private void Awake()
         {
             Instance = this;
+            useGUILayout = false;   // (OnGUI only draws: no layout pass)
             MeshPick.BeforePick = SwellForPick; MeshPick.AfterPick = UnswellAfterPick; MeshPick.Allow = NestAllowsHit; MeshPick.ClothTummy = LapClothTummy;
             BindConfig(Plugin.Cfg); BindSolid(Plugin.Cfg); BindPetYou(Plugin.Cfg); BindLapYou(Plugin.Cfg); BindLapHug(Plugin.Cfg); BindLapSleep(Plugin.Cfg); BindFootMassage(Plugin.Cfg); BindAllFours(Plugin.Cfg); BindFoursHand(Plugin.Cfg); BindPetSound(Plugin.Cfg);
             ParseThresholds();

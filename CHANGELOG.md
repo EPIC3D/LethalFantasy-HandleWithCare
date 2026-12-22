@@ -15,7 +15,13 @@ So far you did all the touching. Akipo thinks that is a little unfair.
 - She doesn't mind getting down to your level. It depends on where you stand. Look around, there is
   more than one place that likes a gentle hand – and she can return the favour.
 - What you call her changes what she says.
+- The twins are no longer the only ones whose shoes can make way.
 - As always: annoy her and it's over, until you make it up to her.
+
+**Fixes and polish**
+
+- Lighter on your PC: finding what your hand is on, and her skin giving way under it, take much less work.
+- Shoes are shoes again: some of Akipo's footwear was ticklish.
 
 **Good to know**
 

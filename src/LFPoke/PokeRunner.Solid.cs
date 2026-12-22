@@ -76,7 +76,7 @@ namespace LFPoke
                     }
                     var ta = g.animator.GetBoneTransform(a); var tb = g.animator.GetBoneTransform(b) ?? ta;
                     col.enabled = on && ta != null && !PetArmSoft(g, a);
-                    if (!col.enabled) { var hv = col.transform.Find("view"); if (hv != null) hv.gameObject.SetActive(false); continue; }
+                    if (!col.enabled) { if (_solidViewed) { var hv = col.transform.Find("view"); if (hv != null) hv.gameObject.SetActive(false); } continue; }
                     Vector3 pa = ta.position, pb = tb.position;
                     // thighs: start a little down from the hip joint (the joint sits deep in her pelvis – the capsule's
                     // round end stuck out at her crotch)
@@ -99,8 +99,9 @@ namespace LFPoke
                     }
                     if (a == HumanBodyBones.Head && g == _foursG) SkullSize(g, u, ref pa, ref pb, ref rad);   // down at your height you walk right into it: as big as it looks
                     col.transform.SetPositionAndRotation((pa + pb) * 0.5f, Quaternion.LookRotation(pb - pa, ta.up));
-                    col.radius = rad;
-                    col.height = Vector3.Distance(pa, pb) + 2f * rad;
+                    float hgt = Vector3.Distance(pa, pb) + 2f * rad;   // (each change rebuilds the shape: only real ones)
+                    if (Mathf.Abs(col.radius - rad) > 0.002f * rad) col.radius = rad;
+                    if (Mathf.Abs(col.height - hgt) > 0.002f * hgt) col.height = hgt;
                     ShowSolid(col);
                 }
             }
@@ -162,9 +163,11 @@ namespace LFPoke
         }
 
         // debug: see the solid capsules (translucent), to find what you bump into
-        private static Material _solidViewMat;
+        private static Material _solidViewMat; private bool _solidViewed;
         private void ShowSolid(CapsuleCollider col)
         {
+            if (!_showSolid.Value && !_solidViewed) return;
+            _solidViewed = true;
             var t = col.transform.Find("view");
             if (!_showSolid.Value) { if (t != null) t.gameObject.SetActive(false); return; }
             if (t == null)

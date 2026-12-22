@@ -58,7 +58,7 @@ Works for Handle With Care **0.10.0** (LethalFantasy beta 1.0.3).
 
 <details><summary>Show</summary>
 
-- Click Red's **hat**, a twin's **shoes**, **coat** or **gloves**: the first click charges it with magic,
+- Click Red's **hat**, a twin's **shoes**, **coat** or **gloves**, or Akipo's **shoes** (while she just stands there): the first click charges it with magic,
   the second makes it vanish in a puff.
 - Bare feet can be tickled and rubbed. Everything comes back about 30 s after you are done with her,
   and always when you leave the lobby.

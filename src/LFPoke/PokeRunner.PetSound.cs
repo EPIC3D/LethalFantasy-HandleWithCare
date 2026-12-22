@@ -16,6 +16,7 @@ namespace LFPoke
         {
             _petSoundName = cfg.Bind("PetYou", "StrokeSound", "Hair", "Sound of Akipo's hand stroking you (headpat and lap): Hair (built-in: a silky brush past your ear; your own .wav/.ogg files in sounds/stroke replace it), a game SoundType name (played slower and softer, e.g. PlayerStepGrass), or empty = silent.");
             _petSoundVol = cfg.Bind("PetYou", "StrokeVolume", 1f, "Volume of that sound (0 = off, 1 = normal, up to 3).");
+            HairPrepare();
         }
 
         private AudioSource _petAudio;
@@ -107,23 +108,42 @@ namespace LFPoke
         private AudioClip HairClip(bool slow)
         {
             ref var set = ref slow ? ref _hairLong : ref _hairShort;
-            if (set == null)
-            {
-                set = new AudioClip[5];
-                for (int i = 0; i < set.Length; i++) set[i] = MakeHairStroke((slow ? 100 : 0) + i, (slow ? 1.9f : 1.4f) * (0.9f + 0.05f * i));
-            }
+            set ??= new AudioClip[HairCount];
             int n = Random.Range(0, set.Length); if (n == _hairLast) n = (n + 1) % set.Length;
+            if (set[n] == null)
+            {
+                HairPrepare();
+                var made = _hairMade[(slow ? HairCount : 0) + n];
+                if (!made.IsCompleted) return null;   // (still being made, right after the start: this stroke stays silent)
+                var d = made.Result;
+                set[n] = AudioClip.Create("LFPokeHair" + (slow ? 100 + n : n), d.Length / 2, 2, HairRate, false); set[n].SetData(d, 0);
+            }
             _hairLast = n;
             return set[n];
+        }
+
+        private const int HairCount = 5, HairRate = 44100;
+        private System.Threading.Tasks.Task<float[]>[] _hairMade;
+
+        /// <summary>The strokes are worked out in the background as the game starts (on the first stroke it was a visible hitch).</summary>
+        private void HairPrepare()
+        {
+            if (_hairMade != null) return;
+            _hairMade = new System.Threading.Tasks.Task<float[]>[HairCount * 2];
+            for (int i = 0; i < _hairMade.Length; i++)
+            {
+                bool slow = i >= HairCount; int k = i % HairCount;
+                _hairMade[i] = System.Threading.Tasks.Task.Run(() => MakeHairStroke((slow ? 100 : 0) + k, (slow ? 1.9f : 1.4f) * (0.9f + 0.05f * k)));
+            }
         }
 
         /// <summary>
         /// Fingertips brushing past your ear: smooth, silky, close. Soft noise with the top rolled off steeply (no crackle),
         /// a breath of air above it, swelling and fading slowly, drifting a little from one ear to the other.
         /// </summary>
-        private static AudioClip MakeHairStroke(int seed, float seconds)
+        private static float[] MakeHairStroke(int seed, float seconds)
         {
-            const int rate = 44100;
+            const int rate = HairRate;
             var rnd = new System.Random(7919 + seed * 131);
             float N() => (float)(rnd.NextDouble() * 2.0 - 1.0);
             float A(float hz) => 1f - Mathf.Exp(-2f * Mathf.PI * hz / rate);
@@ -155,8 +175,7 @@ namespace LFPoke
                 }
             }
             for (int i = 0; i < d.Length; i++) d[i] *= 0.055f / peak;               // barely there
-            var clip = AudioClip.Create("LFPokeHair" + seed, n, 2, rate, false); clip.SetData(d, 0);
-            return clip;
+            return d;
         }
     }
 }

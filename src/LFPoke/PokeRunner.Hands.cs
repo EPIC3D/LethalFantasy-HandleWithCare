@@ -1286,9 +1286,15 @@ namespace LFPoke
 
         private void LateUpdate()
         {
+            long t0 = Perf.Now();
+            try { LateSteps(); } finally { Perf.Add("LATE", t0); }
+        }
+
+        private void LateSteps()
+        {
             Safe("fourspose", _dFoursPose ??= FoursPoseUpdate); Safe("foursback", _dFoursBack ??= FoursBack); Safe("hang", _dApplyHang ??= ApplyHang); Safe("life", _dUpdateLife ??= UpdateLife); Safe("petyou", _dUpdatePetYou ??= UpdatePetYou); Safe("solid", _dUpdateSolid ??= UpdateSolid); Safe("amulets", _dUpdateAmulets ??= UpdateAmulets); Safe("hat", _dUpdateHat ??= UpdateHat); Safe("shoes", _dUpdateShoes ??= UpdateShoes); Safe("garments", _dUpdateGarments ??= UpdateGarments);   // her pose first (legs spread/lifted…): the picks below and the solid capsules see it   // hang first: the dent and the hands pick on the hanging shape
-            UpdateDent();
-            UpdateHands();
+            long t0 = Perf.Now(); UpdateDent(); Perf.Add("dentspot", t0);
+            t0 = Perf.Now(); UpdateHands(); Perf.Add("hands", t0);
             UpdateFingerCage();
             if (_dozeG != null)
             {

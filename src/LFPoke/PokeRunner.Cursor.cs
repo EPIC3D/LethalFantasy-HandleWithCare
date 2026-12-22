@@ -390,6 +390,12 @@ namespace LFPoke
         private void OnGUI()
         {
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            long t0 = Perf.Now();
+            try { DrawAll(); } finally { Perf.Add("GUI", t0); }
+        }
+
+        private void DrawAll()
+        {
             bool paused = false; try { paused = PauseMenu.IsPaused; } catch { }
             if (paused) { OverlayBegin(); OverlayEnd(); if (_hidPointer) { Cursor.visible = true; _hidPointer = false; } return; }   // (the canvas ones off too: the menu stays clear; and the real pointer back – our hand icon isn't drawn in the menu)   // the pause menu (Esc) is drawn by the game under IMGUI: none of our overlays over it
             DrawMoodPanel();
@@ -549,6 +555,14 @@ namespace LFPoke
         private readonly List<KeyValuePair<Giantess, Mood>> _moodsSnap = new List<KeyValuePair<Giantess, Mood>>();
         private void Update()
         {
+            Perf.On = _debug.Value;
+            Perf.Frame(_strokeG != null ? "stroking" : _chargeG != null ? "pressing" : FoursPosed ? "all fours" : _petG != null ? "petting" : Active.Count > 0 ? "lobby" : "elsewhere");
+            long t0 = Perf.Now();
+            try { UpdateSteps(); } finally { Perf.Add("UPDATE", t0); }
+        }
+
+        private void UpdateSteps()
+        {
             ApplyLiftCarry();
             int frame = Time.frameCount;
             _activeDrop.Clear();
@@ -595,7 +609,7 @@ namespace LFPoke
             UpdateChargePoke();
             Plugin_Debug = _debug.Value;
             HoldTwinsStill();
-            UpdateHoverIcon();
+            long tH = Perf.Now(); UpdateHoverIcon(); Perf.Add("hover", tH);
             AnimateIcon();
             bool lDown = Input.GetMouseButtonDown(0), rDown = Input.GetMouseButtonDown(1);
             if (!_enabled.Value || _dropping || (!lDown && !rDown)) return;
@@ -678,7 +692,7 @@ namespace LFPoke
             {
                 if (_debug.Value) Log.LogInfo($"[Hit] foot covered ({ShoeName(best)}, mesh {bestHit.renderer}) -> no tickle");
                 if (freeRoam) CountFootPoke(best);
-                if (ShoeClick(best, bestHit.point)) return;   // the twins: their shoes charge with magic and vanish
+                if (ShoeClick(best, bestHit.point)) return;   // her shoes charge with magic and vanish
                 if (!(_checkUI.Value && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()))
                 {
                     PlayGameSound(_shoeSound.Value);

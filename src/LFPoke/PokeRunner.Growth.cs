@@ -878,9 +878,12 @@ namespace LFPoke
         {
             if (string.IsNullOrEmpty(mesh) || ShoesAway(g)) return false;   // (her shoes magicked off: nothing there to hit)
             string n = mesh.ToLowerInvariant();
-            string[] open = { "leg", "feet", "foot", "body", "bare", "skin", "decal", "sock", "stocking", "tight", "pantyhose", "hose" };
+            string[] open = { "leg", "feet", "foot", "body", "bare", "skin", "sock", "stocking", "tight", "pantyhose", "hose" };
             foreach (var k in open) if (n.Contains(k)) return false;
-            return true;
+            if (!n.Contains("decal")) return true;
+            string[] shoe = { "shoe", "heel", "geta", "pokkuri", "slipper", "boot", "sandal" };   // Akipo's footwear meshes are called "... DECAL" too ("high heels NIGHTG DECAL")
+            foreach (var k in shoe) if (n.Contains(k)) return true;
+            return false;
         }
 
         /// <summary>What can be touched in each pose.</summary>

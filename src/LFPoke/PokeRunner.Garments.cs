@@ -25,7 +25,7 @@ namespace LFPoke
         /// <summary>The outfit toggle the hit mesh belongs to, if it is a coat or glove.</summary>
         private static OutfitVariationItem GarmentOf(Giantess g, string mesh, List<Renderer> into)
         {
-            if (string.IsNullOrEmpty(mesh) || !ShoesCanGo(g)) return null;
+            if (string.IsNullOrEmpty(mesh) || !IsTwinGts(g)) return null;
             string n = mesh.ToLowerInvariant();
             bool named = false; foreach (var k in GarmentKeys) if (n.Contains(k)) named = true;
             if (!named) return null;
@@ -55,7 +55,7 @@ namespace LFPoke
             if (it == null)
             {
                 string rn = (h.renderer ?? "").ToLowerInvariant();
-                if (_debug.Value && ShoesCanGo(g) && (rn.Contains("coat") || rn.Contains("glove")))
+                if (_debug.Value && IsTwinGts(g) && (rn.Contains("coat") || rn.Contains("glove")))
                     Log.LogInfo($"[Garment] {h.renderer}: not an outfit toggle – stays on");
                 return false;
             }

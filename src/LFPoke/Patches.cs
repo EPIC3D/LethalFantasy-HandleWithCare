@@ -264,6 +264,20 @@ namespace LFPoke
             // (climbing itself doesn't charge; poking her thigh while climbing does)
         }
 
+        // her grab spots: asked for every frame while you look at her, looked up once a second
+        private static Giantess _grabsG; private static GrabFoot[] _grabs; private static float _grabsAt;
+        private static GrabFoot[] GrabsOf(Giantess g)
+        {
+            if (_grabsG != g || Time.time >= _grabsAt) { _grabsG = g; _grabsAt = Time.time + 1f; _grabs = g.GetComponentsInChildren<GrabFoot>(); }
+            return _grabs;
+        }
+
+        // debug mode: what the game's own climbing ray costs (it skins her whole body with WholeBodyGrab)
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessFootGrabManager), nameof(GiantessFootGrabManager.CheckRaycast))]
+        private static void GrabRayStart(out long __state) => __state = Perf.Now();
+        [HarmonyFinalizer, HarmonyPatch(typeof(GiantessFootGrabManager), nameof(GiantessFootGrabManager.CheckRaycast))]
+        private static void GrabRayEnd(long __state) => Perf.Add("climb ray (game)", __state);
+
         [HarmonyPrefix, HarmonyPatch(typeof(CallGiantess), nameof(CallGiantess.CanMainInteract))]
         private static bool LetClimbWin(CallGiantess __instance, PlayerDriver player, ref bool __result)
         {
@@ -279,7 +293,7 @@ namespace LFPoke
                 PokeRunner.ClimbBypass = true;
                 try
                 {
-                    foreach (var gf in g.GetComponentsInChildren<GrabFoot>())
+                    foreach (var gf in GrabsOf(g))
                         if (gf != null && gf.isActiveAndEnabled && gf.CanMainInteract(player)) { __result = false; return false; }
                 }
                 finally { PokeRunner.ClimbBypass = false; }

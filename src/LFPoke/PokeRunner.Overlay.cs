@@ -13,7 +13,7 @@ namespace LFPoke
         // one throw in a per-frame step must not stop all the others (logged once per step)
         private static readonly System.Collections.Generic.HashSet<string> _errLogged = new System.Collections.Generic.HashSet<string>();
         private static void LogOnceErr(string what, System.Exception e) { if (_errLogged.Add(what)) Log.LogWarning($"[{what}] {e}"); }
-        private static void Safe(string what, System.Action a) { try { a(); } catch (System.Exception e) { LogOnceErr(what, e); } }
+        private static void Safe(string what, System.Action a) { long t0 = Perf.Now(); try { a(); } catch (System.Exception e) { LogOnceErr(what, e); } Perf.Add(what, t0); }
 
         // the per-frame steps as cached delegates (no new delegate every frame)
         private System.Action _dFoursPose, _dFoursBack, _dApplyHang, _dGrowlTremble, _dListenHold, _dLogGround, _dStopChatter, _dTummyTuck, _dUnstickDialogueFace, _dUpdateAmulets, _dUpdateHat, _dUpdateLaunch, _dUpdateLife, _dUpdateNest, _dUpdateShoes, _dUpdateGarments, _dUpdateSolid, _dWatchCrotchTouch;

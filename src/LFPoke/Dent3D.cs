@@ -20,7 +20,9 @@ namespace LFPoke
             public BoneWeight[] w;
             public Matrix4x4[] bind;
             public readonly List<int> cand = new List<int>();
-            public readonly HashSet<int> touched = new HashSet<int>();
+            public List<int> touched = new List<int>(), next = new List<int>();
+            public int[] mark; public int stamp;   // mark[i] == stamp: pushed in this frame
+            public Transform[] bones; public Matrix4x4[] mats;
         }
 
         private static readonly Dictionary<Mesh, Mesh> _origOf = new Dictionary<Mesh, Mesh>();   // copy -> original
@@ -34,7 +36,6 @@ namespace LFPoke
         internal static float Wobble;
         internal static bool Snappy;    // the dent follows at once (a flinch), not the slow sink of a palm   // -1…1: the skin under the hands ripples (her tummy growling); 0 = still
         private static bool _pressedThisFrame;
-        private static readonly List<Vector3> _world = new List<Vector3>();
 
         /// <summary>How deep the dent is right now (world units): the hands sink in by this much.</summary>
         internal static float DepthNow => _ts.Count > 0 ? _applied : 0f;
@@ -82,7 +83,7 @@ namespace LFPoke
             {
                 _applied = 0f;
                 foreach (var t in _ts)
-                    if (t.touched.Count > 0) { foreach (int i in t.touched) { t.v[i] = t.baseV[i]; t.n[i] = t.baseN[i]; } t.touched.Clear(); t.copy.vertices = t.v; t.copy.normals = t.n; }
+                    if (t.touched.Count > 0) { foreach (int i in t.touched) { t.v[i] = t.baseV[i]; t.n[i] = t.baseN[i]; } t.touched.Clear(); Upload(t); }
                 if (_idleSince < 0f) _idleSince = Time.time;
                 if (Time.time - _idleSince > 1f) Release();   // the original meshes back
                 return;
@@ -96,30 +97,25 @@ namespace LFPoke
             _appliedNow = 0f;   // how deep the skin really went (no visible dent: the hands don't sink either)
             foreach (var t in _ts)
             {
-                var bones = t.smr.bones;
+                var bones = t.bones;
                 if (bones == null || bones.Length != t.bind.Length) continue;
                 if (pick)
                 {
                     t.cand.Clear();
-                    if (MeshPick.SkinToWorld(t.smr, _world))
-                    {
-                        float reach = rad * 1.2f, r2 = reach * reach;
-                        for (int i = 0; i < _world.Count; i++)
-                            for (int k = 0; k < _nc; k++)
-                                if ((_world[i] - _c[k]).sqrMagnitude < r2) { t.cand.Add(i); break; }
-                    }
+                    MeshPick.VertsNear(t.smr, _c, _nc, rad * 1.2f, t.cand);
                 }
                 if (t.cand.Count == 0 && t.touched.Count == 0) continue;
-                var mats = new Matrix4x4[bones.Length];
+                var mats = t.mats;
                 for (int b = 0; b < bones.Length; b++) mats[b] = bones[b] != null ? bones[b].localToWorldMatrix * t.bind[b] : Matrix4x4.identity;
-                var now = new HashSet<int>();
+                var now = t.next; now.Clear(); t.stamp++;
                 foreach (int i in t.cand)
                 {
                     var bw = t.w[i];
-                    Matrix4x4 m = Scale(mats[bw.boneIndex0], bw.weight0);
-                    if (bw.weight1 > 0f) m = Add(m, Scale(mats[bw.boneIndex1], bw.weight1));
-                    if (bw.weight2 > 0f) m = Add(m, Scale(mats[bw.boneIndex2], bw.weight2));
-                    if (bw.weight3 > 0f) m = Add(m, Scale(mats[bw.boneIndex3], bw.weight3));
+                    Matrix4x4 m = default; m.m33 = 1f;
+                    Blend(ref m, ref mats[bw.boneIndex0], bw.weight0);
+                    if (bw.weight1 > 0f) Blend(ref m, ref mats[bw.boneIndex1], bw.weight1);
+                    if (bw.weight2 > 0f) Blend(ref m, ref mats[bw.boneIndex2], bw.weight2);
+                    if (bw.weight3 > 0f) Blend(ref m, ref mats[bw.boneIndex3], bw.weight3);
                     Vector3 wp = m.MultiplyPoint3x4(t.baseV[i]);
                     Vector3 wn = m.MultiplyVector(t.baseN[i]).normalized;
                     Vector3 push = Vector3.zero, tilt = Vector3.zero;
@@ -147,18 +143,30 @@ namespace LFPoke
                     var inv = m.inverse;
                     t.v[i] = t.baseV[i] + inv.MultiplyVector(push);
                     t.n[i] = inv.MultiplyVector((wn + tilt * 1.5f).normalized).normalized;
-                    now.Add(i);
+                    now.Add(i); t.mark[i] = t.stamp;
                 }
-                foreach (int i in t.touched) if (!now.Contains(i)) { t.v[i] = t.baseV[i]; t.n[i] = t.baseN[i]; }
-                t.touched.Clear(); foreach (int i in now) t.touched.Add(i);
-                t.copy.vertices = t.v;
-                t.copy.normals = t.n;
+                foreach (int i in t.touched) if (t.mark[i] != t.stamp) { t.v[i] = t.baseV[i]; t.n[i] = t.baseN[i]; }
+                bool changed = now.Count > 0 || t.touched.Count > 0;
+                t.next = t.touched; t.touched = now;
+                if (changed) Upload(t);
             }
             _applied = _appliedNow;
         }
 
-        private static Matrix4x4 Scale(Matrix4x4 a, float s) { for (int i = 0; i < 16; i++) a[i] *= s; return a; }
-        private static Matrix4x4 Add(Matrix4x4 a, Matrix4x4 b) { for (int i = 0; i < 16; i++) a[i] += b[i]; return a; }
+        private static void Blend(ref Matrix4x4 m, ref Matrix4x4 a, float w)
+        {
+            m.m00 += a.m00 * w; m.m01 += a.m01 * w; m.m02 += a.m02 * w; m.m03 += a.m03 * w;
+            m.m10 += a.m10 * w; m.m11 += a.m11 * w; m.m12 += a.m12 * w; m.m13 += a.m13 * w;
+            m.m20 += a.m20 * w; m.m21 += a.m21 * w; m.m22 += a.m22 * w; m.m23 += a.m23 * w;
+        }
+
+        /// <summary>The moved vertices to the GPU, without checks and new bounds (she is drawn with the renderer's own).</summary>
+        private static void Upload(Target t)
+        {
+            const UnityEngine.Rendering.MeshUpdateFlags quick = UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds | UnityEngine.Rendering.MeshUpdateFlags.DontValidateIndices;
+            t.copy.SetVertices(t.v, 0, t.v.Length, quick);
+            t.copy.SetNormals(t.n, 0, t.n.Length, quick);
+        }
 
         private static Target Begin(SkinnedMeshRenderer smr)
         {
@@ -177,6 +185,7 @@ namespace LFPoke
             if (t.baseN == null || t.baseN.Length != t.baseV.Length) return null;
             t.w = orig.boneWeights; t.bind = orig.bindposes;
             if (t.w == null || t.w.Length != t.baseV.Length) return null;
+            t.bones = smr.bones; t.mats = new Matrix4x4[t.bones.Length]; t.mark = new int[t.baseV.Length];
             t.v = (Vector3[])t.baseV.Clone(); t.n = (Vector3[])t.baseN.Clone();
             copy.vertices = t.v; copy.normals = t.n;
             smr.sharedMesh = copy;

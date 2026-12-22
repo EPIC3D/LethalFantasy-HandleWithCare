@@ -26,7 +26,7 @@ namespace LFPoke
         private static readonly List<Vector3> _verts = new List<Vector3>();
 
         // Mesh data read once per mesh (it never changes): vertices, bind poses, weights, triangles.
-        private sealed class MeshData { public Vector3[] local; public Matrix4x4[] bind; public BoneWeight[] w; public int[][] tris; public bool readable; }
+        private sealed class MeshData { public Vector3[] local; public Matrix4x4[] bind; public BoneWeight[] w; public int[][] tris; public bool readable; public SkinChunks chunks; }
         private static readonly Dictionary<Mesh, MeshData> _meshData = new Dictionary<Mesh, MeshData>();
         private static readonly Dictionary<SkinnedMeshRenderer, Transform[]> _bonesOf = new Dictionary<SkinnedMeshRenderer, Transform[]>();
         private static readonly Dictionary<Giantess, SkinnedMeshRenderer[]> _smrsOf = new Dictionary<Giantess, SkinnedMeshRenderer[]>();
@@ -41,6 +41,7 @@ namespace LFPoke
                 d.local = mesh.vertices; d.bind = mesh.bindposes; d.w = mesh.boneWeights;
                 d.tris = new int[mesh.subMeshCount][];
                 for (int sub = 0; sub < mesh.subMeshCount; sub++) d.tris[sub] = mesh.GetTriangles(sub);
+                d.chunks = new SkinChunks(d.local, d.w, d.bind, d.tris);
             }
             _meshData[mesh] = d;
             return d;
@@ -59,9 +60,6 @@ namespace LFPoke
                 _smrsOf[g] = a = g.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             return a;
         }
-
-        /// <summary>Triangles of the mesh's sub-mesh (cached; the dented copy has the same ones as its source).</summary>
-        private static int[] TrisOf(SkinnedMeshRenderer smr, int sub) => DataOf(Dent3D.Source(smr.sharedMesh)).tris[sub];
 
         /// <summary>Her outfit changed: meshes, bones and eyes are looked up again.</summary>
         internal static void ForgetOutfit()
@@ -93,9 +91,10 @@ namespace LFPoke
         internal static System.Func<Giantess, Hit, bool> Allow;   // a veto on hits (e.g. in her cleavage only her chest is in reach)
         internal static bool Pick(Giantess g, Ray ray, out Hit hit)
         {
+            long t0 = Perf.Now();
             bool shaped = BeforePick != null && BeforePick();
             try { return PickNow(g, ray, out hit) && (Allow == null || Allow(g, hit)); }
-            finally { if (shaped) AfterPick?.Invoke(); }
+            finally { if (shaped) AfterPick?.Invoke(); Perf.Add("pick", t0); }
         }
 
         private static bool PickNow(Giantess g, Ray ray, out Hit hit)
@@ -107,6 +106,7 @@ namespace LFPoke
             if (g == null) return false;
             var anim = g.animator;
             bool glassesOn = HasGlasses(g);
+            CastStart(1);
             foreach (var smr in SkinnedOf(g))
             {
                 if (smr == null || !smr.enabled || !smr.gameObject.activeInHierarchy || smr.sharedMesh == null) continue;
@@ -117,49 +117,43 @@ namespace LFPoke
                 if (inBounds) nBounds++;
                 names?.Append(smr.name).Append(inBounds ? "+ " : "- ");
 
-                // Skin the mesh ourselves from the bones' current pose (exact world positions,
-                // independent of how the character is scaled).
-                if (!SkinToWorld(smr, _verts)) continue;
-                var mesh = smr.sharedMesh;
-                for (int sub = 0; sub < mesh.subMeshCount; sub++)
-                {
-                    var tris = TrisOf(smr, sub);
-                    for (int i = 0; i < tris.Length; i += 3)
-                    {
-                        nTris++;
-                        Vector3 a = _verts[tris[i]], b = _verts[tris[i + 1]], c = _verts[tris[i + 2]];
-                        if (RayTriangle(ray, a, b, c, out float t) && t < hit.distance)
-                        {
-                            hit.distance = t;
-                            hit.point = ray.GetPoint(t);
-                            hit.normal = FacingNormal(ray, a, b, c);
-                            hit.renderer = smr.name;
-                            var w = BoneWeightsOf(smr, tris[i], tris[i + 1], tris[i + 2]);
-                            var bone = Dominant(w);
-                            hit.bone = Describe(w);
-                            hit.part = smr.name.ToLowerInvariant().Contains("glasses") ? BodyPart.Glasses : BreastFrom(g, w);
-                            if (hit.part == BodyPart.None) hit.part = ButtFrom(g, w);
-                            if (hit.part == BodyPart.None) hit.part = ButtUnderSkirt(g, anim, bone, hit.point);
-                            if (hit.part == BodyPart.None) hit.part = Classify(g, anim, bone, hit.point);
-                            if (hit.part == BodyPart.None && ClothTummy != null && ClothTummy(g, smr.name, hit.point)) hit.part = BodyPart.Tummy;
-                            hit.part = HairIsHead(smr.name, hit.part);
-                        }
-                    }
-                }
+                // Skinned by ourselves from the bones' current pose (exact world positions, independent of how the
+                // character is scaled); only the patches near the ray (SkinChunks).
+                _ray1[0] = ray;
+                CastMesh(smr, _ray1, 1);
             }
-            foreach (var mf in g.GetComponentsInChildren<MeshFilter>())
+            if (_castSmr.Length > 0 && _castSmr[0] != null)
+            {   // what it is: only for the nearest hit
+                var smr = _castSmr[0]; var tri = _castTri[0];
+                hit.distance = _castBest[0];
+                hit.point = ray.GetPoint(hit.distance);
+                hit.normal = FacingNormal(ray, _castA[0], _castB[0], _castC[0]);
+                hit.renderer = smr.name;
+                var w = BoneWeightsOf(smr, tri.a, tri.b, tri.c);
+                var bone = Dominant(w);
+                hit.bone = Describe(w);
+                hit.part = smr.name.ToLowerInvariant().Contains("glasses") ? BodyPart.Glasses : BreastFrom(g, w);
+                if (hit.part == BodyPart.None) hit.part = ButtFrom(g, w);
+                if (hit.part == BodyPart.None) hit.part = ButtUnderSkirt(g, anim, bone, hit.point);
+                if (hit.part == BodyPart.None) hit.part = Classify(g, anim, bone, hit.point);
+                if (hit.part == BodyPart.None && ClothTummy != null && ClothTummy(g, smr.name, hit.point)) hit.part = BodyPart.Tummy;
+                hit.part = HairIsHead(smr.name, hit.part);
+            }
+            _mfs.Clear(); g.GetComponentsInChildren(_mfs);
+            foreach (var mf in _mfs)
             {
                 var mr = mf != null ? mf.GetComponent<MeshRenderer>() : null;
                 if (mr == null || !mr.enabled || !mf.gameObject.activeInHierarchy || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
                 nSmr++;
                 bool inBounds = mr.bounds.IntersectRay(ray);
                 names?.Append(mf.name).Append(inBounds ? "+ " : "- ");
+                if (!inBounds) continue;   // (a rigid mesh: its bounds are exact)
                 nBounds++;
                 var m2 = mf.transform.localToWorldMatrix;
-                mf.sharedMesh.GetVertices(_verts);
+                var md = DataOf(mf.sharedMesh); var _verts = md.local;
                 for (int sub = 0; sub < mf.sharedMesh.subMeshCount; sub++)
                 {
-                    var tris = mf.sharedMesh.GetTriangles(sub);
+                    var tris = md.tris[sub];
                     for (int i = 0; i < tris.Length; i += 3)
                     {
                         nTris++;
@@ -186,9 +180,10 @@ namespace LFPoke
         /// </summary>
         internal static void PickMany(Giantess g, Ray[] rays, Hit[] hits, bool[] ok)
         {
+            long t0 = Perf.Now();
             bool shaped = BeforePick != null && BeforePick();
             try { PickManyNow(g, rays, hits, ok); }
-            finally { if (shaped) AfterPick?.Invoke(); }
+            finally { if (shaped) AfterPick?.Invoke(); Perf.Add("pickmany", t0); }
         }
 
         private static void PickManyNow(Giantess g, Ray[] rays, Hit[] hits, bool[] ok)
@@ -197,6 +192,7 @@ namespace LFPoke
             if (g == null) return;
             var anim = g.animator;
             bool glassesOn = HasGlasses(g);
+            CastStart(rays.Length);
             foreach (var smr in SkinnedOf(g))
             {
                 if (smr == null || !smr.enabled || !smr.gameObject.activeInHierarchy || smr.sharedMesh == null) continue;
@@ -204,36 +200,79 @@ namespace LFPoke
                 bool any = false;
                 foreach (var ray in rays) if (smr.bounds.IntersectRay(ray)) { any = true; break; }
                 if (!any) continue;
-                if (!SkinToWorld(smr, _verts)) continue;
-                var mesh = smr.sharedMesh;
-                for (int sub = 0; sub < mesh.subMeshCount; sub++)
-                {
-                    var tris = TrisOf(smr, sub);
-                    for (int i = 0; i < tris.Length; i += 3)
-                    {
-                        Vector3 a = _verts[tris[i]], b = _verts[tris[i + 1]], c = _verts[tris[i + 2]];
-                        for (int r = 0; r < rays.Length; r++)
-                        {
-                            if (!RayTriangle(rays[r], a, b, c, out float t) || t >= hits[r].distance) continue;
-                            hits[r].distance = t;
-                            hits[r].point = rays[r].GetPoint(t);
-                            hits[r].normal = FacingNormal(rays[r], a, b, c);
-                            hits[r].renderer = smr.name;
-                            var w = BoneWeightsOf(smr, tris[i], tris[i + 1], tris[i + 2]);
-                            var bone = Dominant(w);
-                            hits[r].bone = null;
-                            hits[r].part = smr.name.ToLowerInvariant().Contains("glasses") ? BodyPart.Glasses : BreastFrom(g, w);
-                            if (hits[r].part == BodyPart.None) hits[r].part = ButtFrom(g, w);
-                            if (hits[r].part == BodyPart.None) hits[r].part = Classify(g, anim, bone, hits[r].point);
-                            if (hits[r].part == BodyPart.None && ClothTummy != null && ClothTummy(g, smr.name, hits[r].point)) hits[r].part = BodyPart.Tummy;
-                            hits[r].part = HairIsHead(smr.name, hits[r].part);
-                            ok[r] = true;
-                        }
-                    }
-                }
+                CastMesh(smr, rays, rays.Length);
+            }
+            for (int r = 0; r < rays.Length; r++)
+            {
+                var smr = _castSmr[r]; if (smr == null) continue;
+                var tri = _castTri[r];
+                hits[r].distance = _castBest[r];
+                hits[r].point = rays[r].GetPoint(_castBest[r]);
+                hits[r].normal = FacingNormal(rays[r], _castA[r], _castB[r], _castC[r]);
+                hits[r].renderer = smr.name;
+                var w = BoneWeightsOf(smr, tri.a, tri.b, tri.c);
+                var bone = Dominant(w);
+                hits[r].bone = null;
+                hits[r].part = smr.name.ToLowerInvariant().Contains("glasses") ? BodyPart.Glasses : BreastFrom(g, w);
+                if (hits[r].part == BodyPart.None) hits[r].part = ButtFrom(g, w);
+                if (hits[r].part == BodyPart.None) hits[r].part = Classify(g, anim, bone, hits[r].point);
+                if (hits[r].part == BodyPart.None && ClothTummy != null && ClothTummy(g, smr.name, hits[r].point)) hits[r].part = BodyPart.Tummy;
+                hits[r].part = HairIsHead(smr.name, hits[r].part);
+                ok[r] = true;
             }
         }
 
+        // ---- the rays against one mesh after the other; per ray the nearest hit so far
+        private static readonly Ray[] _ray1 = new Ray[1];
+        private static readonly List<MeshFilter> _mfs = new List<MeshFilter>();
+        private static float[] _castBest = new float[0]; private static bool[] _castNew = new bool[0];
+        private static SkinnedMeshRenderer[] _castSmr = new SkinnedMeshRenderer[0];
+        private static (int a, int b, int c)[] _castTri = new (int, int, int)[0];
+        private static Vector3[] _castA = new Vector3[0], _castB = new Vector3[0], _castC = new Vector3[0];
+
+        private static void CastStart(int n)
+        {
+            if (_castBest.Length < n)
+            {
+                _castBest = new float[n]; _castNew = new bool[n]; _castSmr = new SkinnedMeshRenderer[n]; _castTri = new (int, int, int)[n];
+                _castA = new Vector3[n]; _castB = new Vector3[n]; _castC = new Vector3[n];
+            }
+            for (int r = 0; r < n; r++) { _castBest[r] = float.MaxValue; _castSmr[r] = null; }
+        }
+
+        private static void CastMesh(SkinnedMeshRenderer smr, Ray[] rays, int n)
+        {
+            var d = DataOf(Dent3D.Source(smr.sharedMesh));   // under a dent: the undented skin
+            if (!d.readable) return;
+            var bones = BonesOf(smr);
+            for (int r = 0; r < n; r++) _castNew[r] = false;
+            bool patches = d.chunks != null && d.chunks.Ok && bones.Length == d.bind.Length;
+            if (patches) { d.chunks.Begin(bones); d.chunks.Cast(rays, n, _castBest, _castTri, _castNew); }
+            else if (SkinToWorld(smr, _verts))
+                foreach (var tris in d.tris)
+                    for (int i = 0; i < tris.Length; i += 3)
+                        for (int r = 0; r < n; r++)
+                            if (SkinChunks.RayTriangle(rays[r].origin, rays[r].direction, _verts[tris[i]], _verts[tris[i + 1]], _verts[tris[i + 2]], out float t) && t < _castBest[r])
+                            { _castBest[r] = t; _castTri[r] = (tris[i], tris[i + 1], tris[i + 2]); _castNew[r] = true; }
+            for (int r = 0; r < n; r++)
+            {
+                if (!_castNew[r]) continue;
+                var tr = _castTri[r]; _castSmr[r] = smr;
+                _castA[r] = patches ? d.chunks.At(tr.a) : _verts[tr.a]; _castB[r] = patches ? d.chunks.At(tr.b) : _verts[tr.b]; _castC[r] = patches ? d.chunks.At(tr.c) : _verts[tr.c];
+            }
+        }
+
+        /// <summary>The vertices of her mesh (as posed now) within reach of any of the first n points.</summary>
+        internal static void VertsNear(SkinnedMeshRenderer smr, Vector3[] at, int n, float reach, List<int> into)
+        {
+            var d = DataOf(Dent3D.Source(smr.sharedMesh));
+            if (!d.readable) return;
+            var bones = BonesOf(smr);
+            if (d.chunks != null && d.chunks.Ok && bones.Length == d.bind.Length) { d.chunks.Begin(bones); d.chunks.Near(at, n, reach, into); return; }
+            if (!SkinToWorld(smr, _verts)) return;
+            for (int i = 0; i < _verts.Count; i++)
+                for (int k = 0; k < n; k++) if ((_verts[i] - at[k]).sqrMagnitude < reach * reach) { into.Add(i); break; }
+        }
 
         /// <summary>Linear blend skinning of the mesh's rest pose with the current bone transforms.</summary>
         internal static bool SkinToWorld(SkinnedMeshRenderer smr, List<Vector3> world)

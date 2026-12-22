@@ -6,10 +6,11 @@ namespace LFPoke
 {
     public partial class PokeRunner
     {
-        // ---------------------------------------------------------------- the twins' shoes make way, like Red's hat
+        // ---------------------------------------------------------------- their shoes make way, like Red's hat
         // Click a shoe: it charges with magic; the second click and both shoes vanish in a puff – she is put into the
         // game's own bare-foot set for the time (her outfit choice is not saved). Bare feet: tickles and foot rubs reach
-        // her. Back 30 s after your hands leave her feet, and always out of the lobby. Each twin on her own.
+        // her. Back 30 s after your hands leave her feet, and always out of the lobby. Each on her own.
+        // Akipo: only while she just stands there – her shoes neither go nor come back in the middle of one of her poses.
         private sealed class ShoeState
         {
             public bool away, swapped;
@@ -26,12 +27,15 @@ namespace LFPoke
         /// <summary>Her shoes are off right now (tickles and rubs reach her feet).</summary>
         private static bool ShoesAway(Giantess g) => g != null && _shoes.TryGetValue(g, out var s) && s.away;
 
-        private static bool ShoesCanGo(Giantess g) => g != null && g.dialogue != null && (g.dialogue.character == CharacterType.RedTwin || g.dialogue.character == CharacterType.BlueTwin);
+        private static bool IsTwinGts(Giantess g) => g != null && g.dialogue != null && (g.dialogue.character == CharacterType.RedTwin || g.dialogue.character == CharacterType.BlueTwin);
 
-        /// <summary>A click on a twin's shoe: true = handled (charging / gone).</summary>
+        /// <summary>Akipo stands idle in the lobby: no pose or animation of ours, not grown, and you are not holding on to anyone. The twins: always.</summary>
+        private bool ShoesFree(Giantess g) => !IsAkipo(g) || (CanAnimate(g) && _petG != g && _massG != g && _foursG != g && !FoursPosed && !IsClimbing() && !HangingNow);
+
+        /// <summary>A click on her shoe: true = handled (charging / gone).</summary>
         private bool ShoeClick(Giantess g, Vector3 at)
         {
-            if (!ShoesCanGo(g)) return false;
+            if (!(IsTwinGts(g) || IsAkipo(g)) || !ShoesFree(g)) return false;
             if (!_shoes.TryGetValue(g, out var s))
             {
                 s = new ShoeState();
@@ -82,6 +86,7 @@ namespace LFPoke
                     s.origY = g.yOffset; s.origStats = g.footStats;
                     ApplyFeet(g, s.origShoe, s.origSkin, shoe, skin);
                     s.swapped = true;
+                    PlantFeet(g);
                     Log.LogInfo($"[Shoes] {g.dialogue?.character} bare feet: {s.origShoe.shoeType}/{s.origSkin.skinType} -> {shoe.shoeType}/{skin.skinType}");
                 }
                 else
@@ -91,6 +96,7 @@ namespace LFPoke
                     {
                         ApplyFeet(g, v.currentShoeVariation, v.currentSkinVariation, s.origShoe, s.origSkin);
                         g.yOffset = s.origY; g.footStats = s.origStats;
+                        PlantFeet(g);
                     }
                     finally { s.swapped = false; }   // (never retried on a broken state)
                     Log.LogInfo($"[Shoes] {g.dialogue?.character}: her own shoes back");
@@ -98,6 +104,13 @@ namespace LFPoke
                 return true;
             }
             catch (System.Exception e) { Log.LogWarning("[Shoes] swap: " + e.Message); return false; }
+        }
+
+        /// <summary>Akipo: her soles are at another height now – stand her on them (the game's outfit menu does the same).</summary>
+        private void PlantFeet(Giantess g)
+        {
+            if (!IsAkipo(g) || !ShoesFree(g)) return;
+            try { g.ForceUpdateYOffset(); FoursReground(g); } catch (System.Exception e) { Log.LogWarning("[Shoes] footing: " + e.Message); }
         }
 
         private static void ApplyFeet(Giantess g, ShoeVariation fromShoe, SkinVariation fromSkin, ShoeVariation shoe, SkinVariation skin)
@@ -160,6 +173,7 @@ namespace LFPoke
                 if (!s.away && s.charge >= 0.99f) { s.backAt = Time.time + ShoeBackSeconds; s.charge = 0f; }
                 bool away = Time.time < s.backAt;
                 if (away == s.away) continue;
+                if (IsAkipo(g) && (!ShoesFree(g) || Fidgeting(g))) { if (!away) s.backAt = Time.time + 1f; continue; }   // wait until she just stands there
                 foreach (var r in s.rs) if (r != null) ShoeSparkle(r.bounds.center, 50, 1.2f, s);
                 if (!BareFeet(g, s, away)) { drop.Add(g); continue; }   // no bare-foot set: leave her shoes alone
                 s.away = away;

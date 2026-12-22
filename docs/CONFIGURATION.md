@@ -64,7 +64,7 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | FootMassage | `Enabled` / `Strokes` / `IdleSeconds` / `FootHeight` | `true` / `3` / `30` / `0.1` | Be gentle with her feet |
 | AllFours | `Enabled` / `Jumps` | `true` / `6` | She also notices you elsewhere |
 | AllFours | `HandBack` / `HandStrokes` / `HandSeconds` | `true` / `3` / `15` | …and returns the favour |
-| Debug | `LogClicks` | `false` | Debug mode: log every click (hit body part, bones, distances) and more |
+| Debug | `LogClicks` | `false` | Debug mode: log every click (hit body part, bones, distances), the mod's own frame times and more |
 | Debug | `ShowSolidBody` | `false` | Show the free-roam collision shapes as green capsules |
 
 ## Custom sounds

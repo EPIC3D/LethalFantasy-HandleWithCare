@@ -553,6 +553,6 @@ namespace LFPoke
         }
 
         // After every LateUpdate (the face's own animation included), just before the meshes are skinned.
-        private void OnBeforeRenderMouth() { SetMouthShapes(); ApplyKissMouth(); ApplyKnead(); ApplySwell(); ApplyRedSwell(); ApplyHands(); if (_skinDent.Value) Dent3D.Apply(); else Dent3D.Release(); UpdateMarks(); ApplySquint(); }   // marks last: after the cloth physics moved her breasts
+        private void OnBeforeRenderMouth() { SetMouthShapes(); ApplyKissMouth(); ApplyKnead(); ApplySwell(); ApplyRedSwell(); ApplyHands(); long tD = Perf.Now(); if (_skinDent.Value) Dent3D.Apply(); else Dent3D.Release(); Perf.Add("dent3d", tD); UpdateMarks(); ApplySquint(); }   // marks last: after the cloth physics moved her breasts
     }
 }
