@@ -54,10 +54,11 @@ namespace LFPoke
                          * (ShrunkNow ? 2f : 1f);   // tiny pokes are hard to notice: they add up faster
             bool motherChest = chest && !butt && IsAkipo(g) && SettingsPref.GetAffectionTitlePref(CharacterType.Akipo) == SettingsPref.AffectionTitle.Mommy;
             if (motherChest && LevelOf(m.annoyance) >= 2) motherChest = false;   // already annoyed with you: no motherly pass – it adds up (and gets you put down)
-            if (motherChest && akipoHug) NestPoke(g);   // her child, in her hug, once she's swelled: tucked in without warming up
-            if (motherChest && (akipoShort || !(Plugin_Active.Poses.TryGetValue(g, out Pose mp) && mp == Pose.Hug)))   // (in a hug: no limit – in her nightgown)
+            if (motherChest && akipoHug) NestPoke(g);   // Mommy title, in her hug, once she's swelled: tucked in without warming up
+            bool foursRub = quiet && g == _foursG && !akipoShort;   // stroked on all fours: as in a hug, no limit (pokes still count)
+            if (motherChest && !foursRub && (akipoShort || !(Plugin_Active.Poses.TryGetValue(g, out Pose mp) && mp == Pose.Hug)))   // (in a hug: no limit – in her nightgown)
             {
-                // her child: it only makes her blush – for a few pokes; then even a mother has had enough (in a hug: no limit)
+                // Mommy title: it only makes her blush – for a few pokes; then even she has had enough (in a hug: no limit)
                 if (Time.time - m.likedAt > _fondForget.Value) m.likedPokes = 0;
                 m.likedAt = Time.time;
                 motherChest = ++m.likedPokes <= _fondPokes.Value;
@@ -193,6 +194,7 @@ namespace LFPoke
         {
             if (_dropping) return;
             MarkBusy(g); WakeUp(g);
+            if (!foot) NoteLapBelly(g); else _massCount = 0;
             if (!foot && StrokingTummy(g)) TuckTummy(g);   // ticklish tummy: she pulls it in
             if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
             var ch = g.dialogue != null ? g.dialogue.character : CharacterType.None;
@@ -337,7 +339,7 @@ namespace LFPoke
         private const int HeadpatKey = 100;
 
         private AudioSource _touchAudio, _sfxAudio;
-        private const int TouchKey = 101, PatKey = 102, BoobKey = 103, TickleKey = 104, FootKey = 105, SlapKey = 106, SqueakKey = 107, BreathKey = 109, JumpPadKey = 110;
+        private const int TouchKey = 101, PatKey = 102, BoobKey = 103, TickleKey = 104, FootKey = 105, SlapKey = 106, SqueakKey = 107, BreathKey = 109, JumpPadKey = 110, StrokeKey = 111;
 
         /// <summary>F9: save every loaded AudioClip as WAV (to pick sounds by ear).</summary>
         /// <summary>Debug (F11): the player's first-person arms – renderer, bones, animator states.</summary>

@@ -75,7 +75,7 @@ namespace LFPoke
                         _solid[(g, i)] = col;
                     }
                     var ta = g.animator.GetBoneTransform(a); var tb = g.animator.GetBoneTransform(b) ?? ta;
-                    col.enabled = on && ta != null;
+                    col.enabled = on && ta != null && !PetArmSoft(g, a);
                     if (!col.enabled) { var hv = col.transform.Find("view"); if (hv != null) hv.gameObject.SetActive(false); continue; }
                     Vector3 pa = ta.position, pb = tb.position;
                     // thighs: start a little down from the hip joint (the joint sits deep in her pelvis – the capsule's
@@ -84,13 +84,20 @@ namespace LFPoke
                     // you between her legs: the body capsule starts at her waist (no wall at her skirt / lap)
                     if (a == HumanBodyBones.Hips && SomeoneBetween(g)) { var sp = g.animator.GetBoneTransform(HumanBodyBones.Spine); if (sp != null) pa = Vector3.Lerp(sp.position, pb, 0.15f); }
                     if ((pb - pa).sqrMagnitude < 1e-6f) pb = pa + ta.up * 0.2f * u;   // single bone (head): a short upright capsule
+                    if (a == HumanBodyBones.Hips && g == _foursG && _fbSink > 0f) { pa += Vector3.down * _fbSink; pb += Vector3.down * _fbSink; }   // her hollowed back sinks under you: you stay on it
                     float rad = r * u;
+                    if (a == HumanBodyBones.Hips && InHerLap(g))
+                    {   // in her lap you may snuggle right up to her belly (standing about, the capsule keeps you clear of her clothes)
+                        if (_listenG == g) { col.enabled = false; _lapRadSeen = Time.time; continue; }   // (its size is kept: back to full it would throw you out of her arms)
+                        rad = LapBodyRadius(g, pl, pa, pb, u, rad);
+                    }
                     // her head: sized by her face, not her body – it ends well behind her lips (you can reach them)
                     if (a == HumanBodyBones.Head && MeshPick.MouthPoint(g, out var lipP))
                     {
                         Vector3 ax = (pb - pa).normalized; Vector3 off = lipP - pa; off -= Vector3.Dot(off, ax) * ax;
                         if (off.magnitude > 1e-4f) rad = Mathf.Min(rad, off.magnitude * 0.7f);
                     }
+                    if (a == HumanBodyBones.Head && g == _foursG) SkullSize(g, u, ref pa, ref pb, ref rad);   // down at your height you walk right into it: as big as it looks
                     col.transform.SetPositionAndRotation((pa + pb) * 0.5f, Quaternion.LookRotation(pb - pa, ta.up));
                     col.radius = rad;
                     col.height = Vector3.Distance(pa, pb) + 2f * rad;
@@ -98,6 +105,39 @@ namespace LFPoke
                 }
             }
         }
+
+        private float _lapRad = -1f, _lapRadWant, _lapRadAt, _lapRadSeen = -99f;
+
+        /// <summary>In her lap: as thick as she really is right in front of you, so you can snuggle up to her belly but your eyes stay outside of it.</summary>
+        private float LapBodyRadius(Giantess g, PlayerDriver pl, Vector3 pa, Vector3 pb, float u, float full)
+        {
+            if (_lapRad < 0f || Time.time - _lapRadSeen > 0.5f) { _lapRad = _lapRadWant = full; _lapRadAt = 0f; }   // (just climbed in: from the outside inward)
+            _lapRadSeen = Time.time;
+            var cam = Camera.main; var cc = pl.controller != null ? pl.controller.m_CharacterController : null;
+            if (cam != null && cc != null && Time.time >= _lapRadAt)
+            {
+                _lapRadAt = Time.time + 0.1f;
+                Vector3 eye = cam.transform.position, ab = pb - pa;
+                Vector3 c = pa + ab * Mathf.Clamp01(Vector3.Dot(eye - pa, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+                Vector3 fwd = g.transform.forward; fwd.y = 0f; fwd.Normalize();
+                Vector3 away = eye - c; away.y = 0f;
+                away = away.magnitude < 0.03f * u || Vector3.Dot(away, fwd) < 0f ? fwd : away.normalized;
+                MeshPick.Hit h; bool ok;
+                MeshPick.SkinOnly = true;
+                try { ok = MeshPick.Pick(g, new Ray(eye + away * 0.05f * u, -away), out h); } finally { MeshPick.SkinOnly = false; }
+                if (ok && h.part != BodyPart.Arm)
+                {
+                    float skin = Vector3.Dot(h.point - c, away);
+                    Vector3 mid = cc.transform.TransformPoint(cc.center) - eye; mid.y = 0f;   // your eyes may sit off your middle, whichever way you turn
+                    float mine = cc.radius * cc.transform.lossyScale.x;
+                    _lapRadWant = Mathf.Clamp(skin + 0.05f + mid.magnitude - mine, 0.05f * u, full);
+                    if (_debug.Value && Time.time >= _lapRadLogAt) { _lapRadLogAt = Time.time + 3f; Log.LogInfo($"[Solid] lap: her skin {skin:F2} from her middle, eyes {Vector3.Dot(eye - h.point, away):F2} outside, capsule {_lapRad:F2} -> {_lapRadWant:F2} (full {full:F2})"); }
+                }
+            }
+            _lapRad = Mathf.MoveTowards(_lapRad, _lapRadWant, Time.deltaTime * (_lapRadWant > _lapRad ? 1.5f : 0.4f));
+            return _lapRad;
+        }
+        private float _lapRadLogAt;
 
         // The game's "Head Collider" (a sphere) reaches way out in front of her face – you can't get to her lips, it
         // pushes you down. In free roam in the lobby you don't collide with it (our head capsule keeps her head solid).

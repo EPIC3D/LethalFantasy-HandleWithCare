@@ -120,29 +120,44 @@ dotnet build src\LFPoke\LFPoke.csproj -c Release
 You can also pass the path directly:
 `dotnet build src\LFPoke\LFPoke.csproj -c Release -p:LethalFantasyDir="D:\Games\LethalFantasy"`
 
+The game's animation clips are not in this repository. Without them the mod
+builds and works, only the one pose that needs them stays off. To include them,
+make the bundle from the `manabound.bundle` of a
+[Manabound](https://github.com/EPIC3D/LethalFantasy-Manabound) release before
+building (needs Python with UnityPy):
+`python -I assets\fours\make_bundle.py <manabound.bundle> assets\fours\hwc_fours.bundle`
+
 ### Repository layout
 
 ```
-src/LFPoke/Plugin.cs        Poses, moods, reactions, jiggle, free roam, drop/quit, sounds
+src/LFPoke/Plugin.cs        Plugin entry
+src/LFPoke/PokeRunner.*.cs  Poses, moods, reactions, free roam, sounds – one file per feature
+src/LFPoke/Patches.cs       Harmony patches
 src/LFPoke/MeshPick.cs      3D model hitbox: which body part a click hit
 src/LFPoke/Lines.cs         Dialogue line keys per character and situation
 src/LFPoke/Personality.cs   Per-character tolerance and the game's affection
 src/LFPoke/ClipRecorder.cs  Records the cauldron sound once to a local WAV file
 src/LFPoke/Wav.cs           WAV writer
+assets/fours/make_bundle.py Makes the optional animation bundle
 docs/CONFIGURATION.md       All settings and custom sounds
 ```
 
 ## Notes
 
 - This is an unofficial fan mod and is not affiliated with the LethalFantasy developers.
-- No game content is included or redistributed: no game, Unity, BepInEx or
+- **Game content in the DLL:** the released `LFPoke.dll` contains three of Akipo's
+  animation clips (*Crawl Start*, *Crawl Loop Fwd*, *Crawl Stop*), taken from the
+  game's own alpha build. They are the intellectual property of the game's
+  author, **LadyAlice**, and are **not** covered by this project's MIT license.
+  They are not in this repository.
+- No other game content is included or redistributed: no game, Unity, BepInEx or
   Harmony binaries, no game audio and no dialogue text. The mod only refers to
   the game's own lines and sounds by their internal names; the game shows and
   plays them from your own installation.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for the game's animation clips in the released DLL (see Notes).
 
 ## Support
 

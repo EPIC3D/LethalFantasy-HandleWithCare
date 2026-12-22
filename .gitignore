@@ -26,3 +26,6 @@ Desktop.ini
 # Local notes
 CLAUDE.md
 CLAUDE.local.md
+
+# Game content (animation clips from the game): shipped only inside the released dll
+*.bundle

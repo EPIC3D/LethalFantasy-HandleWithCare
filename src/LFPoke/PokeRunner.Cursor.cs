@@ -403,6 +403,7 @@ namespace LFPoke
                 DrawSlime();
                 if (_blackout > 0f) DrawClosingDark(Mathf.Clamp01(_blackout));
                 else DrawNestDark();
+                DrawLapSleep();
             }
             catch (System.Exception e) { LogOnceErr("overlay", e); }
             finally { OverlayEnd(); }

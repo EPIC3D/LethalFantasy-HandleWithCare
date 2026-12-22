@@ -135,12 +135,11 @@ namespace LFPoke
                 if (!setup.isLobby) { if (!_swellInMission) Log.LogInfo($"[Swell] left the lobby (scene '{UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}'), swell {_swell:P0} kept until back from it"); _swellInMission = true; }
                 else if (_swellInMission) { Log.LogInfo($"[Swell] back in the lobby from '{UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}' – swell {_swell:P0} reset"); _swellInMission = false; _swell = 0f; _swellHeld = 0f; _swellG = null; _swellMax = -1f; }
             }
-            bool mommy = both && _kneadG != null && IsAkipo(_kneadG) && SettingsPref.GetAffectionTitlePref(CharacterType.Akipo) == SettingsPref.AffectionTitle.Mommy
-                         && Plugin_Active.Poses.TryGetValue(_kneadG, out Pose sp) && sp == Pose.Hug
-                         && AkipoInNightgown(_kneadG);   // only her nightgown lets them swell
-            if (mommy)
+            bool mommy = both && _kneadG != null && Plugin_Active.Poses.TryGetValue(_kneadG, out Pose sp) && sp == Pose.Hug && MommyInNightgown(_kneadG);
+            bool fours = !mommy && FoursChestRub();   // the same on all fours, stroking them with both hands
+            if (mommy || fours)
             {
-                _swellG = _kneadG;
+                _swellG = mommy ? _kneadG : _foursG;
                 _swellHeld += Time.deltaTime;
                 if (_swellHeld > SwellDelay)
                 {
@@ -184,6 +183,10 @@ namespace LFPoke
                 }
             }
         }
+
+        /// <summary>Akipo as your Mommy, in her nightgown (only that lets them swell).</summary>
+        private static bool MommyInNightgown(Giantess g) => g != null && IsAkipo(g) && AkipoInNightgown(g)
+            && SettingsPref.GetAffectionTitlePref(CharacterType.Akipo) == SettingsPref.AffectionTitle.Mommy;
 
         private void ApplySwell()
         {
@@ -370,6 +373,8 @@ namespace LFPoke
                 if (HandsShown) _chargeTravel += d.magnitude + (_handsCircle ? 250f * Time.deltaTime : 0f);   // circling counts as stroking too
                 // Stroking her (your hands on her butt / tummy / back): she enjoys it now and then.
                 bool chestRub = !_chargeBody && !_chargeButt && Plugin_Active.Poses.TryGetValue(_chargeG, out Pose crp) && crp == Pose.Free;
+                if (_chargeBody && HandsShown && (d.sqrMagnitude > 0.01f || _handsCircle)) _backRubAt = Time.time;
+                if (chestRub && HandsShown && (d.sqrMagnitude > 0.01f || _handsCircle)) _chestRubAt = Time.time;
                 if ((_chargeBody || _chargeButt || chestRub) && _chargeTravel >= _chargeNextHeart)
                 {
                     _chargeNextHeart = _chargeTravel + 320f;
@@ -394,6 +399,7 @@ namespace LFPoke
                     Vector2 mp = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
                     if (MeshPick.Pick(tg, ViewRay(tc, mp), out var th) && th.part == BodyPart.Tummy && BareTummy(th.renderer) && IsTummy(tg, th.point) && !IsButtArea(tg, th.point))
                     { TuckTummy(tg, th.point); Tickle(tg, foot: false); }
+                    else if (th.part == BodyPart.Tummy && InHerLap(tg) && LapBellyAt(tg, th.point)) { TuckTummy(tg, th.point); Tickle(tg, foot: false); }   // through her clothes
                 }
                 return;
             }

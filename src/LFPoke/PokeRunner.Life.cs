@@ -18,6 +18,9 @@ namespace LFPoke
             public Expression.BlushType blushSet = Expression.BlushType.None;
             public BodyPart hoverPrev; public float blinkCd;
             public bool earPrev; public float shrugAt = -99f, shrugSide, shrugCd, shrugLen = 0.7f, shrugAmp = 8f;
+            public float liftFull, liftW2;   // seconds at the top; the second stage: from the hip (her right leg only)
+            public bool liftSelf;   // she lifts it by herself (her back is being stroked): down softly, no thump
+            public bool liftBack;   // the raised leg: knee on the ground, only her shin comes up (all fours)
             public float prideBounceUntil = -99f; public float earW, earSideNow = 1f, heldW, pokeTenseUntil = -99f, prideW, prideSeen, footPullAt = -99f, footPullK, footPullAmp, footPullLast = -99f; public int footPullCount, enjoyZone; public float enjoyAt = -99f, enjoyInW, enjoyTopW; public bool enjoyLeft, liftLeft; public float liftW, liftSeen = -99f, spreadW; public bool hanging, hangSet; public float liftPeak, hangAt; public Vector3 hangFrom, hangGrip; public Vector3 hangLocal; public Vector3 spreadLF, spreadRF; public Collider skirt; public float goalBlushUntil = -99f, blushLogAt; public bool skirtLooked, skirtOff, clampHit, clampHeld; public Vector3 clampPos; public float skirtOpenSeen = -99f; public float clampAt = -99f, clampUntil = -99f, clampW, depth; public bool prideOn, footPullLeft; public int crotchStrikes, clampMode; public float crotchLast = -99f, warnAt = -99f; public bool handOff, trustSaid; public float skirtFree, trust, trustSeen = -99f, trustCueAt; public int[] trustStep = new int[2]; public float[] trustProg = new float[2], thighProg = new float[2]; public bool[] thighDone = new bool[2]; public bool thighsDone; public float drainNext, skirtIn; public Renderer[] skirtRends;
             public float tension, pokeSeen = -99f, hunchAt = -99f, hunchLen = 1.2f, hunchCd;
         }
@@ -90,6 +93,7 @@ namespace LFPoke
                 try { LegSpread(g, L); } catch { }
                 try { SkirtCollider(g, L); } catch { }
                 try { LegLift(g, L, m); } catch { }
+                try { FoursToes(g, L); } catch { }
             }
         }
 
@@ -532,15 +536,24 @@ namespace LFPoke
             bool grip = red && free && pl != null && !pl.footGrabbed && _strokeG == g && _strokeFoot && !_strokeLeg && _onTarget && mouse
                         && _footHitToes && !FootHitSole(g) && Time.time - _footHitAt < 0.6f && Time.time - _strokeStart > 2.5f && (m == null || LevelOf(m.annoyance) < 3)   // her toes (the big toe will do), not the sole
                         && !Fidgeting(g);   // one of her idle animations running: it finishes first
-            if (grip && !L.hanging) { L.liftLeft = _footLeft; L.hanging = true; L.hangSet = false; RedSay(RedLiftLines); }
+            // Akipo on all fours: the same with either foot (anywhere on it; the left button only – both are a massage), one at a time: the other one has to be back on the ground
+            bool fours = FoursStill(g);
+            if (fours) grip = free && pl != null && !pl.footGrabbed && _strokeG == g && _strokeFoot && !_strokeLeg && (L.liftW <= 0f || L.liftLeft == _footLeft) && _onTarget && mouse && !Input.GetMouseButton(1)
+                        && Time.time - _footHitAt < 0.6f && Time.time - _strokeStart > 1.5f && PetMoodOk(g);
+            if (grip && !L.hanging) { L.liftLeft = _footLeft; L.liftBack = fours; L.liftSelf = false; L.hanging = true; L.hangSet = false; if (fours) { Log.LogInfo("[AllFours] she lifts her foot with you"); SayIdle(CharacterType.Akipo, FoursLiftLines); } else RedSay(RedLiftLines); }
+            if (L.liftBack && !fours && (L.hanging || L.liftW > 0f)) { L.hanging = L.liftSelf = false; L.liftSeen = -99f; L.liftPeak = 0f; }   // (she gets up: that leg down right away)
             if (L.hanging && (!mouse || pl == null || pl.footGrabbed || !free || _dropping)) L.hanging = false;   // let go: you drop
             if (L.hanging) L.liftSeen = Time.time;
             if (L.liftW > 0f || L.hanging) MarkBusy(g);   // no idle animation while her leg is up
             if (L.liftW > 0f || L.hanging || grip) HoldFidgets(g);   // (her idle fidgets, whichever idle she is in)
             bool on = Time.time - L.liftSeen < 1.5f;
             float before = L.liftW;
-            L.liftW = Mathf.MoveTowards(L.liftW, on ? 1f : 0f, Time.deltaTime * (on ? 0.15f : 0.8f));   // slow up (~7 s), down quickly (~1.3 s)
-            if (!on && before > 0f && L.liftW <= 0f && L.liftPeak > 0.3f) { StartCamJolt(0.9f + 1.2f * L.liftPeak, true); L.liftPeak = 0f; }   // her heel thumps down: a little stomp
+            L.liftW = Mathf.MoveTowards(L.liftW, on ? 1f : 0f, Time.deltaTime * (on ? (L.liftBack ? 0.25f : 0.15f) : L.liftSelf ? 0.35f : 0.8f));   // slow up (~7 s), down quickly (~1.3 s)
+            L.liftFull = L.liftBack && !L.liftLeft && L.hanging && L.liftW >= 1f ? L.liftFull + Time.deltaTime : 0f;
+            bool higher = L.liftBack && on && (L.liftFull > FoursThighWait || (!L.hanging && L.liftW2 > 0f));
+            L.liftW2 = Mathf.MoveTowards(L.liftW2, higher ? 1f : 0f, Time.deltaTime * (higher ? (L.hanging ? 0.22f : 0f) : 0.8f));
+            if (L.liftSelf && L.liftW <= 0f && !on) { L.liftSelf = false; L.liftPeak = 0f; }
+            if (!on && before > 0f && L.liftW <= 0f && L.liftPeak > 0.3f) { StartCamJolt((0.9f + 1.2f * L.liftPeak) * (L.liftBack ? 0.5f : 1f), true); L.liftPeak = 0f; }   // her heel thumps down: a little stomp
             if (on) L.liftPeak = Mathf.Max(L.liftPeak, L.liftW);
             if (L.liftW <= 0f) return;
             if (_debug.Value && Time.time > _liftBehAt)
@@ -558,11 +571,22 @@ namespace LFPoke
             if (thigh == null || shin == null || foot == null) return;
             // knee straight: the shin turns into the line of the thigh
             Vector3 thighDir = shin.position - thigh.position, shinDir = foot.position - shin.position;
-            var straight = Quaternion.FromToRotation(shinDir, thighDir);
-            shin.rotation = Quaternion.Slerp(Quaternion.identity, straight, w) * shin.rotation;
+            if (L.liftBack)
+            {   // on all fours it is the other way round: her knee stays on the ground and only bends further, as far as a knee likes to
+                float open = Vector3.Angle(shinDir, -thighDir), more = Mathf.Clamp(open - FoursKneeMin, 0f, FoursKneeMore);
+                Vector3 fold = Vector3.Cross(shinDir, -thighDir);
+                if (fold.sqrMagnitude > 1e-8f) shin.rotation = Quaternion.AngleAxis(more * w, fold.normalized) * shin.rotation;
+                if (_debug.Value && Time.time > _liftLogAt) { _liftLogAt = Time.time + 2f; Log.LogInfo($"[Lift] all fours: knee open {open:0} deg, bends {more * w:0} of {more:0}"); }
+            }
+            else shin.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(shinDir, thighDir), w) * shin.rotation;
+            if (L.liftBack && L.liftW2 > 0f)
+            {   // then from the hip as well: the thigh swings back and up, her other knee and her right hand carry her
+                Vector3 back = Vector3.Cross(thighDir, -g.transform.forward);
+                if (back.sqrMagnitude > 1e-8f) thigh.rotation = Quaternion.AngleAxis(FoursThigh * Mathf.SmoothStep(0f, 1f, L.liftW2), back.normalized) * thigh.rotation;
+            }
             // the whole leg up from the hip
             Vector3 ax = Vector3.Cross(thighDir, g.transform.up);
-            if (ax.sqrMagnitude > 1e-6f) thigh.rotation = Quaternion.AngleAxis(12f * w, ax.normalized) * thigh.rotation;
+            if (!L.liftBack && ax.sqrMagnitude > 1e-6f) thigh.rotation = Quaternion.AngleAxis(12f * w, ax.normalized) * thigh.rotation;
             // her foot stretches to a point as it leaves the floor
             var toes = ToesOf(g, L.liftLeft) ?? foot;   // no toe bone: her toes point up (sitting)
             {
@@ -729,6 +753,7 @@ namespace LFPoke
             var sp = _growlG.animator != null ? _growlG.animator.GetBoneTransform(HumanBodyBones.Spine) : null;
             if (sp == null) return;
             float env = Mathf.Sin(Mathf.PI * t / glen); env *= env * _growlBig;            // 0 → 1 → 0, no jolt
+            if (InHerLap(_growlG)) env *= _listenLap && _listenG == _growlG ? Mathf.Lerp(0.5f, 0.15f, _listenW) : 0.5f;   // so close to her: half as strong; your ear on her skin: only a faint quiver
             float a = env * (0.9f * Mathf.Sin(t * 2f * Mathf.PI * 13f) + 0.5f * Mathf.Sin(t * 2f * Mathf.PI * 7.3f));   // a rumble, uneven
             Dent3D.Wobble = env * Mathf.Sin(t * 2f * Mathf.PI * 6f);   // the skin under your hand rises and falls
             if (_skinDent.Value && !StrokingTummy(_growlG) && (_tuckG != _growlG || _tuckW <= 0f))

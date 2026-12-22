@@ -3,7 +3,7 @@
 > **Spoilers ahead.** Half the fun of this mod is finding things out yourself. Each section starts
 > with a small hint; open the box only if you want the whole answer.
 
-Works for Handle With Care **0.9.0** (LethalFantasy beta 1.0.3).
+Works for Handle With Care **0.10.0** (LethalFantasy beta 1.0.3).
 
 ---
 
@@ -101,6 +101,29 @@ Works for Handle With Care **0.9.0** (LethalFantasy beta 1.0.3).
   The effect even lasts into a mission.
 - In her **nightgown**, once that has happened, a chest poke tucks you in between them. Hold **both
   mouse buttons** in there.
+
+</details>
+
+## Akipo's turn
+
+*Hint: in the lobby, get her attention. Hop, or duck – and mind which side of her you are on.*
+
+<details><summary>Show</summary>
+
+All of this works in lobby free roam, without a menu. You can always move; walk away and she goes
+back to normal. She must not be annoyed with you.
+
+- **Headpat:** jump **3 times** close in front of her: she crouches down and pats your head.
+- **Lap:** **crouch 3 times** close in front of her: she sits down. Jump into her lap and she caresses you.
+  - Stroke her belly and she **hugs** you. Push outward for a moment to get out.
+  - Poke or stroke her belly 3 times, then **L** to listen. Keep still long enough and you doze off.
+- **Foot massage:** stroke her bare foot gently 3 times and she holds it out for you.
+- **On all fours:** jump **6 times** close **behind** her. Again, or walk away, and she gets up.
+  - Stroke one of her hands: she strokes your head.
+  - Hold on to a foot: she lifts it with you. Keep holding the right one for more.
+  - Climb on her back and stroke it, for a while; or pat her head from up there.
+  - Make her really cross and she gets up – in front of her, you get flicked away. She won't do it
+    again until you calm her down completely.
 
 </details>
 

@@ -17,7 +17,7 @@ namespace LFPoke
     /// Lobby fun: while a giantess holds the player in the lobby (level select) and follows the mouse,
     /// clicking her face makes her react, getting more annoyed with every poke (Warcraft 2 style).
     /// </summary>
-    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.9.0")]
+    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.10.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -127,8 +127,8 @@ namespace LFPoke
         private void Awake()
         {
             Instance = this;
-            MeshPick.BeforePick = SwellForPick; MeshPick.AfterPick = UnswellAfterPick; MeshPick.Allow = NestAllowsHit;
-            BindConfig(Plugin.Cfg); BindSolid(Plugin.Cfg);
+            MeshPick.BeforePick = SwellForPick; MeshPick.AfterPick = UnswellAfterPick; MeshPick.Allow = NestAllowsHit; MeshPick.ClothTummy = LapClothTummy;
+            BindConfig(Plugin.Cfg); BindSolid(Plugin.Cfg); BindPetYou(Plugin.Cfg); BindLapYou(Plugin.Cfg); BindLapHug(Plugin.Cfg); BindLapSleep(Plugin.Cfg); BindFootMassage(Plugin.Cfg); BindAllFours(Plugin.Cfg); BindFoursHand(Plugin.Cfg); BindPetSound(Plugin.Cfg);
             ParseThresholds();
 
             _audio = gameObject.AddComponent<AudioSource>();

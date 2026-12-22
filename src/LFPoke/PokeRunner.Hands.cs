@@ -1286,7 +1286,7 @@ namespace LFPoke
 
         private void LateUpdate()
         {
-            Safe("hang", _dApplyHang ??= ApplyHang); Safe("life", _dUpdateLife ??= UpdateLife); Safe("solid", _dUpdateSolid ??= UpdateSolid); Safe("amulets", _dUpdateAmulets ??= UpdateAmulets); Safe("hat", _dUpdateHat ??= UpdateHat); Safe("shoes", _dUpdateShoes ??= UpdateShoes); Safe("garments", _dUpdateGarments ??= UpdateGarments);   // her pose first (legs spread/lifted…): the picks below and the solid capsules see it   // hang first: the dent and the hands pick on the hanging shape
+            Safe("fourspose", _dFoursPose ??= FoursPoseUpdate); Safe("foursback", _dFoursBack ??= FoursBack); Safe("hang", _dApplyHang ??= ApplyHang); Safe("life", _dUpdateLife ??= UpdateLife); Safe("petyou", _dUpdatePetYou ??= UpdatePetYou); Safe("solid", _dUpdateSolid ??= UpdateSolid); Safe("amulets", _dUpdateAmulets ??= UpdateAmulets); Safe("hat", _dUpdateHat ??= UpdateHat); Safe("shoes", _dUpdateShoes ??= UpdateShoes); Safe("garments", _dUpdateGarments ??= UpdateGarments);   // her pose first (legs spread/lifted…): the picks below and the solid capsules see it   // hang first: the dent and the hands pick on the hanging shape
             UpdateDent();
             UpdateHands();
             UpdateFingerCage();

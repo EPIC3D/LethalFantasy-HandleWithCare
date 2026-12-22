@@ -689,18 +689,18 @@ namespace LFPoke
         {
             string root = Path.Combine(Plugin.Dir, "sounds");
             // optional sound slots: make sure the folders (and a note on what goes there) exist – empty = silent
-            foreach (var (name, what) in new[] { ("breath", "when she opens her mouth for you (the mouth tease)") })
+            foreach (var (name, what) in new[] { ("breath", "when she opens her mouth for you (the mouth tease)"), ("stroke", "each time Akipo's hand strokes you (headpat and lap; replaces the built-in sound)") })
             {
                 try
                 {
                     string d = Path.Combine(root, name); Directory.CreateDirectory(d);
                     string readme = Path.Combine(d, "README.txt");
-                    File.WriteAllText(readme, $"Put {name} sounds here (.ogg or .wav).\nVariations: number them – {name}_1.ogg, {name}_2.ogg, {name}_3.wav …\nOne is picked at random {what} (never the same one twice in a row).\nEmpty folder = no sound.\n");
+                    File.WriteAllText(readme, $"Put {name} sounds here (.ogg or .wav).\nVariations: number them – {name}_1.ogg, {name}_2.ogg, {name}_3.wav …\nOne is picked at random {what} (never the same one twice in a row).\nEmpty folder = no sound of its own.\n");
                 }
                 catch (Exception e) { Log.LogWarning($"sounds/{name}: {e.Message}"); }
             }
             if (!Directory.Exists(root)) { Log.LogInfo($"No sounds folder ({root}), poking is silent."); yield break; }
-            var folders = Enumerable.Range(0, Reactions.Length).Select(i => (i, "level" + i)).Append((HeadpatKey, "headpat")).Append((TouchKey, "touch")).Append((PatKey, "pat")).Append((BoobKey, "boob")).Append((TickleKey, "tickle")).Append((FootKey, "foot")).Append((SlapKey, "slap")).Append((SqueakKey, "squeak")).Append((BreathKey, "breath")).Append((JumpPadKey, "jumppad"));
+            var folders = Enumerable.Range(0, Reactions.Length).Select(i => (i, "level" + i)).Append((HeadpatKey, "headpat")).Append((TouchKey, "touch")).Append((PatKey, "pat")).Append((BoobKey, "boob")).Append((TickleKey, "tickle")).Append((FootKey, "foot")).Append((SlapKey, "slap")).Append((SqueakKey, "squeak")).Append((BreathKey, "breath")).Append((JumpPadKey, "jumppad")).Append((StrokeKey, "stroke"));
             foreach (var (lvl, name) in folders)
             {
                 string dir = Path.Combine(root, name);

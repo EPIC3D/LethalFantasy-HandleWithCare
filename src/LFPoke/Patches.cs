@@ -145,6 +145,37 @@ namespace LFPoke
             return true;
         }
 
+        // ---- on all fours (PokeRunner.FoursPose): her behaviour logic waits, and its standing IK doesn't pull at her feet and hands
+        private static bool Fours(GiantessAI ai) => !(PokeRunner.FoursPosedG is null) && ai != null && ai.giantess == PokeRunner.FoursPosedG;
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.TransitionUpdate))]
+        private static bool FoursTransition(GiantessAI __instance) => !Fours(__instance);
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.StateUpdate))]
+        private static bool FoursState(GiantessAI __instance) => !Fours(__instance);
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.SendBehaviourMessage))]
+        private static bool FoursMessage(GiantessAI __instance) => !Fours(__instance);
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.OnCustomAnimatorIK))]
+        private static bool FoursIK(GiantessAI __instance)
+        {
+            if (!Fours(__instance)) return true;
+            var a = __instance.animator;   // (or the last standing goals keep pulling: tangled legs)
+            if (a == null) return false;
+            for (var l = AvatarIKGoal.LeftFoot; l <= AvatarIKGoal.RightHand; l++) { a.SetIKPositionWeight(l, 0f); a.SetIKRotationWeight(l, 0f); }
+            for (var h = AvatarIKHint.LeftKnee; h <= AvatarIKHint.RightElbow; h++) a.SetIKHintPositionWeight(h, 0f);
+            return false;
+        }
+
+        /// <summary>Kneeling to offer her lap: her idle foot IK lets go, her shoes sit like in the game's own lap scene.</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.OnCustomAnimatorIK))]
+        private static void LapKneelFeet(GiantessAI __instance) => PokeRunner.LapFeet(__instance.giantess);
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.GetCurrentFootRotationOffset))]
+        private static void LapKneelShoes(GiantessAI __instance, ref Quaternion __result)
+        {
+            float k = PokeRunner.LapKneel(__instance.giantess);
+            if (k <= 0f) return;
+            try { __result = Quaternion.Slerp(__result, __instance.giantess.variation.currentShoeVariation.sitRotationOffset, k); } catch { }
+        }
+
         [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.TransitionUpdate))]
         private static bool BackToLobbyAfterGrow(GiantessAI __instance)
         {

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.10.0 – her turn
+
+Tested against LethalFantasy beta 1.0.3.
+
+So far you did all the touching. Akipo thinks that is a little unfair.
+
+**New, if you look for it**
+
+- Akipo notices when you hop around at her feet, or duck down in front of her. In the lobby,
+  without any menu – and you stay free to move and leave whenever you like.
+- Her lap is a good place to stay. Be kind to her belly, listen, and don't be in a hurry to get up.
+- Be gentle with her feet and she may ask for more.
+- She doesn't mind getting down to your level. It depends on where you stand. Look around, there is
+  more than one place that likes a gentle hand – and she can return the favour.
+- What you call her changes what she says.
+- As always: annoy her and it's over, until you make it up to her.
+
+**Good to know**
+
+- Nothing else is needed for any of this. If [Manabound](https://github.com/EPIC3D/LethalFantasy-Manabound)
+  is installed too, the two mods keep out of each other's way.
+- The mod now contains three of the game's own animation clips; see the notes in the README.
+- New settings for all of it: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
 ## 0.9.0 – something you might like
 
 Tested against LethalFantasy beta 1.0.3.

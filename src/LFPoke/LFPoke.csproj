@@ -6,7 +6,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>LFPoke</AssemblyName>
     <RootNamespace>LFPoke</RootNamespace>
-    <Version>0.9.0</Version>
+    <Version>0.10.0</Version>
     <Product>Handle With Care</Product>
   </PropertyGroup>
   <PropertyGroup>
@@ -20,6 +20,8 @@
     <Reference Include="UnityEngine" HintPath="$(ManagedDir)\UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="UnityEngine.AudioModule" HintPath="$(ManagedDir)\UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AssetBundleModule" HintPath="$(ManagedDir)/UnityEngine.AssetBundleModule.dll" Private="false" />
+    <Reference Include="UnityEngine.DirectorModule" HintPath="$(ManagedDir)/UnityEngine.DirectorModule.dll" Private="false" />
     <Reference Include="UnityEngine.AnimationModule" HintPath="$(ManagedDir)/UnityEngine.AnimationModule.dll" Private="false" />
     <Reference Include="Unity.RenderPipelines.Universal.Runtime" HintPath="$(ManagedDir)/Unity.RenderPipelines.Universal.Runtime.dll" Private="false" />
     <Reference Include="Unity.Mathematics" HintPath="$(ManagedDir)/Unity.Mathematics.dll" Private="false" />
@@ -34,5 +36,8 @@
     <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
     <Reference Include="UnityEngine.UnityWebRequestModule" HintPath="$(ManagedDir)\UnityEngine.UnityWebRequestModule.dll" Private="false" />
     <Reference Include="UnityEngine.UnityWebRequestAudioModule" HintPath="$(ManagedDir)\UnityEngine.UnityWebRequestAudioModule.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\fours\hwc_fours.bundle" Condition="Exists('..\..\assets\fours\hwc_fours.bundle')" LogicalName="hwc_fours.bundle" />
   </ItemGroup>
 </Project>

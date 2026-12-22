@@ -54,6 +54,16 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Sound | `SlapSound` | `Slap` | Slap sound: `Slap` (built-in), a game sound type name or empty |
 | Sound | `GlassesCleanSound` / `GlassesCrackSound` | `Squeak` / `BuildingGlass` | Polishing her glasses (built-in squeak) and… a very strong poke on them |
 | Sound | `TummyGrowl` / `MouthBreath` / `GrowlBreathVolume` | `true` / `true` / `0.8` | Some sounds are worth listening for. `MouthBreath` plays your own files from `sounds\breath` |
+| PetYou | `Enabled` / `Jumps` / `AnimationSpeed` | `true` / `3` / `1.8` | Akipo notices you hopping about in front of her |
+| PetYou | `StrokeSound` / `StrokeVolume` | `Hair` / `1` | Sound of her hand: `Hair` (built-in), a game sound type name or empty; volume `0`–`3` |
+| LapYou | `Enabled` / `Crouches` / `SitSpeed` / `HopHelp` | `true` / `3` / `1.8` / `true` | …or ducking down. `HopHelp` = a jump carries you high enough |
+| LapYou | `HandHeight` / `HandBack` / `FingerBend` | `0.047` / `0.03` / `1` | Where her hand is; raise `HandHeight` if it cuts into your view |
+| LapHug | `Enabled` / `Strokes` / `IdleSeconds` / `HoldSeconds` | `true` / `2` / `30` / `1.5` | There is more to it (`HoldSeconds` = how long you push until you are let out, `0` = at once) |
+| LapHug | `HandDistance` / `HandRaise` / `Lean` | `0.055` / `0.02` / `10` | Fine tuning; raise `HandDistance` if her hands cut into your view |
+| LapSleep | `Enabled` / `StillSeconds` / `SleepSeconds` | `true` / `25` / `10` | It is comfortable there |
+| FootMassage | `Enabled` / `Strokes` / `IdleSeconds` / `FootHeight` | `true` / `3` / `30` / `0.1` | Be gentle with her feet |
+| AllFours | `Enabled` / `Jumps` | `true` / `6` | She also notices you elsewhere |
+| AllFours | `HandBack` / `HandStrokes` / `HandSeconds` | `true` / `3` / `15` | …and returns the favour |
 | Debug | `LogClicks` | `false` | Debug mode: log every click (hit body part, bones, distances) and more |
 | Debug | `ShowSolidBody` | `false` | Show the free-roam collision shapes as green capsules |
 
@@ -61,7 +71,8 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 
 Optional: create a folder under `BepInEx\plugins\LFPoke\sounds\`
 and put `.ogg`/`.wav` files in it – `touch` (face), `foot` (legs and soles),
-`tickle` (tummy), `boob` (chest and butt), `pat` (headpat), `slap`, `squeak` (glasses), or
+`tickle` (tummy), `boob` (chest and butt), `pat` (headpat), `slap`, `squeak` (glasses),
+`stroke` (her hand stroking you), or
 `level0`-`level4` (one per mood). None of these folders are needed; the mod
 only creates `sounds\boob` itself when it records the cauldron sound, and
 `sounds\breath` (with a short README) for your own breath sounds. Number

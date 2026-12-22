@@ -368,6 +368,7 @@ namespace LFPoke
         private void OnCamPreCull(Camera c)
         {
             if (c != Camera.main) return;
+            try { LapEarMeasure(c); } catch (System.Exception e) { _lapEarAt = Time.time + 5f; Log.LogWarning("[Listen] " + e.Message); }
             bool turn = ViewTurn(c, out var rot);
             if (_slime > 0f)
             {

@@ -177,12 +177,15 @@ namespace LFPoke
             // Her chest and butt: the usual poke reaction (each character's own patience: Red flirty for a while, Blue not at all).
             if (butt) { Poke(g, true, butt: true, quiet: true); return; }
             if (chest) { Poke(g, true, quiet: true); return; }
+            NoteFoursHand(g);
             // a stroke on her bare tummy: now and then it tickles – she sucks it in
             if (Time.time >= _strokeTickleAt && StrokingTummy(g))
             {
                 if (_strokeTickleAt > 0f && UnityEngine.Random.value < 0.25f) { TuckTummy(g); try { g.expressionManager.eyeOverride.SetEvent("happy eyes"); g.expressionManager.mouthOverride.SetEvent("laugh mouth"); m.showing = true; m.clearAt = Time.time + 1.5f; } catch { } }
                 _strokeTickleAt = Time.time + 3f;
             }
+            bool lapBelly = InHerLap(g) && (_handsG == g ? _handsPart == BodyPart.Tummy && LapBellyAt(g, _handsPartPoint) : LapBellyAt(g, _lifeTouchPoint));
+            if (lapBelly) { NoteLapBelly(g); _lapStrokes++; _lapStrokeAt = Time.time; }
             // her tummy growls: at a random moment while you stroke it – only once (per lobby visit)
             // her tummy growls while you stroke it: the first time a big one (and she remarks on it, once), then smaller ones now and then
             if (_debug.Value && Time.time >= _growlAt)
@@ -190,10 +193,10 @@ namespace LFPoke
                 Vector3 gp = _handsG == g ? _handsPartPoint : _lifeTouchPoint;
                 Log.LogInfo($"[Growl] check {g.dialogue?.character}: tummy={IsTummy(g, gp)} mesh='{_handsMesh}' bare={BareTummy(_handsMesh)} hands={_handsG == g} done={_growlDone} next in {Mathf.Max(0f, _growlNext - Time.time):0.0}s");
             }
-            if (_growlOn.Value && Time.time >= _growlAt && IsTummy(g, _handsG == g ? _handsPartPoint : _lifeTouchPoint) && (_handsG != g || BareTummy(_handsMesh) || (_handsMesh ?? "").ToLowerInvariant().Contains("skirt")))   // (the other skirt sits higher: its waistband counts as her tummy too)
+            if (_growlOn.Value && Time.time >= _growlAt && (lapBelly || IsTummy(g, _handsG == g ? _handsPartPoint : _lifeTouchPoint)) && (_handsG != g || lapBelly || BareTummy(_handsMesh) || (_handsMesh ?? "").ToLowerInvariant().Contains("skirt")))   // (the other skirt sits higher: its waistband counts as her tummy too)
             {
                 _growlAt = Time.time + 3f;
-                if (UnityEngine.Random.value < (_growlDone ? 0.35f : 0.15f) && Time.time >= _growlNext)
+                if (UnityEngine.Random.value < (_growlDone ? 0.35f : lapBelly ? 0.4f : 0.15f) && Time.time >= _growlNext)
                 {
                     bool big = !_growlDone;
                     _growlNext = Time.time + (big ? 8f : 5f);
@@ -227,6 +230,7 @@ namespace LFPoke
             var pp = Personality.For(g.dialogue != null ? g.dialogue.character : CharacterType.None);
             _sootheCh = g.dialogue != null ? g.dialogue.character : CharacterType.None; Soothe(m, pp.patCalm * (_patCalm.Value / 3f) * SoothePace * 0.5f, _strokeLeg ? Spot.Leg : Spot.Foot);
             if (LevelOf(m.annoyance) >= 3) return;
+            NoteFootStroke(g);
             FootEnjoyNote(g);   // pleasant: her foot shows it (Life)
             try
             {

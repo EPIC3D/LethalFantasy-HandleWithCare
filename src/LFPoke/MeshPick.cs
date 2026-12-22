@@ -85,6 +85,8 @@ namespace LFPoke
         }
 
         /// <summary>Set by the runner: puts the swell's size on the bones for the pick (it is otherwise only there while she renders).</summary>
+        internal static System.Func<Giantess, string, Vector3, bool> ClothTummy;   // clothes with no body part of their own that count as her tummy (in her lap)
+        internal static bool SkinOnly;   // for one pick: look through her clothes
         internal static System.Func<bool> BeforePick;
         internal static System.Action AfterPick;
 
@@ -109,6 +111,7 @@ namespace LFPoke
             {
                 if (smr == null || !smr.enabled || !smr.gameObject.activeInHierarchy || smr.sharedMesh == null) continue;
                 if (!glassesOn && smr.name.IndexOf("glasses", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;   // taken off in her outfit: not there
+                if (SkinOnly && smr.name.IndexOf("naked", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
                 nSmr++;
                 bool inBounds = smr.bounds.IntersectRay(ray);   // diagnostics only: bounds can be stale
                 if (inBounds) nBounds++;
@@ -138,6 +141,7 @@ namespace LFPoke
                             if (hit.part == BodyPart.None) hit.part = ButtFrom(g, w);
                             if (hit.part == BodyPart.None) hit.part = ButtUnderSkirt(g, anim, bone, hit.point);
                             if (hit.part == BodyPart.None) hit.part = Classify(g, anim, bone, hit.point);
+                            if (hit.part == BodyPart.None && ClothTummy != null && ClothTummy(g, smr.name, hit.point)) hit.part = BodyPart.Tummy;
                             hit.part = HairIsHead(smr.name, hit.part);
                         }
                     }
@@ -221,6 +225,7 @@ namespace LFPoke
                             hits[r].part = smr.name.ToLowerInvariant().Contains("glasses") ? BodyPart.Glasses : BreastFrom(g, w);
                             if (hits[r].part == BodyPart.None) hits[r].part = ButtFrom(g, w);
                             if (hits[r].part == BodyPart.None) hits[r].part = Classify(g, anim, bone, hits[r].point);
+                            if (hits[r].part == BodyPart.None && ClothTummy != null && ClothTummy(g, smr.name, hits[r].point)) hits[r].part = BodyPart.Tummy;
                             hits[r].part = HairIsHead(smr.name, hits[r].part);
                             ok[r] = true;
                         }
