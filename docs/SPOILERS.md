@@ -133,6 +133,12 @@ back to normal. She must not be annoyed with you.
 
 <details><summary>Show</summary>
 
+She sits with her legs out. Magic her shoes off first, and don't annoy her.
+
+- **Leg lift:** hold the **left** button on her **toes** (not the sole) for a few seconds: she slowly lifts
+  that leg with you hanging on. Let go and you drop.
+- **Trust:** massage both her feet, then both lower legs. Now walk in between her legs and she opens them
+  a little. Annoy her and the trust is gone.
 - Touch Red between her legs: the first time is a sharp warning.
 - Again: her thighs close on you and slowly drain your shield – keep still and she lets go.
 - Touch her again while she holds you: she snaps them shut. With a shield you fly; without one…
