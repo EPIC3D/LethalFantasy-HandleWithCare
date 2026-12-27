@@ -234,7 +234,7 @@ flowchart TD
     L -->|"keep still"| L3["You doze off"]
     Q -->|"stroke her hand"| Q1["She strokes your head"]
     Q -->|"hold on to a foot"| Q2["She lifts it with you"]
-    Q -->|"climb on her back"| Q3["Stroke it, or pat her head"]
+    Q -->|"climb on her back"| Q3["Stroke it for a while: she grows,<br/>stage by stage. Or pat her head"]
     Q -->|"make her really cross"| Q4["She gets up, and won't do it again<br/>until she is completely calm"]
 ```
 
@@ -278,6 +278,22 @@ talking to her. Sometimes she asks by herself whether you did it on purpose. You
 
 ```mermaid
 flowchart TD
+    H(["You hop in front of her"]) --> V["She tosses her head away"]
+    V --> C{"How annoyed is she?"}
+    C -->|"level 2, 3rd hop"| P["She hears you out"]
+    C -->|"level 3-4"| X["No talking to her:<br/>leave her in peace"]
+    P -->|"sorry, or nod"| G["Forgiven: one level calmer"]
+    P -->|"whistle"| W["Half a level calmer"]
+    G --> K{"The next 30 seconds"}
+    W --> K
+    K -->|"you behave"| OK["All is well"]
+    K -->|"you annoy her"| BR["Worse than it was"]
+```
+
+And when she asks by herself:
+
+```mermaid
+flowchart TD
     Q(["Are you doing this on purpose?"]) --> A{"Your answer"}
     A -->|"no, or sorry"| N["One level calmer"]
     A -->|"whistle"| W["Half a level calmer"]
@@ -296,6 +312,15 @@ If your answer calmed her down, keep your word for 30 seconds. Annoy her before 
 
 <details><summary>Show</summary>
 
+```mermaid
+flowchart LR
+    G(["The walk key: G"]) -->|"once, looking somewhere"| W["She walks there"]
+    G -->|"once, at her or at yourself"| C["She comes to you"]
+    G -->|"twice"| F["She follows you"]
+    F -->|"twice again"| S["She stops following"]
+    G -->|"hold"| H["She goes back to her place"]
+```
+
 - **G**: she walks where you look. At her or at yourself: she comes to you. **G twice**: she follows you, until you press it
   twice again. **Hold G**: she goes back to her place.
 - In her hand, **E** puts you back on the ground.
@@ -307,6 +332,20 @@ If your answer calmed her down, keep your word for 30 seconds. Annoy her before 
 *Hint: round and round its sign. Mind the direction.*
 
 <details><summary>Show</summary>
+
+```mermaid
+flowchart TD
+    S(["Rub the glowing stone, round its sign"]) -->|"against the clock"| T["Akipo is small until midnight"]
+    S -->|"with the clock"| R["Everything is put right"]
+    T -->|"G at her"| C["In your arms"]
+    T -->|"G twice"| F["She follows you"]
+    T -->|"stay near a twin with her"| P["The twin may pick her up"]
+    T -->|"a bottle"| B["See: Bottles, barrels and notes"]
+    C -->|"put her on a bed"| Z["She lies down and sleeps"]
+    Z -->|"take her up again"| Z2["She sleeps on in your arms,<br/>and on another bed"]
+    Z -->|"E, in a double bed"| D["You lie down beside her"]
+    T -->|"midnight, or rub it again"| N["She grows back:<br/>put her down and stand aside"]
+```
 
 - **Against the clock:** Akipo is small until midnight. Rub it again to end it early. She gets restless before she grows back:
   put her down in time and stand aside.
@@ -327,6 +366,26 @@ Small Akipo:
 *Hint: every kind of bottle does something of its own. Whoever left them wrote it down – more or less.*
 
 <details><summary>Show</summary>
+
+```mermaid
+flowchart TD
+    E(["E: take a bottle"]) --> W{"Who is it for?"}
+    W -->|"small Akipo"| S["Give it to her: she drinks it"]
+    W -->|"small Akipo, in your arms"| P["Pour it over her: works stronger"]
+    W -->|"Akipo at her usual size"| B["Pour up to 3 into an open barrel"]
+    S --> K{"Does she know it?"}
+    K -->|"not yet, or she likes it"| Y["It works"]
+    K -->|"she doesn't care for it"| N["She may turn it down"]
+    K -->|"the 3rd within minutes"| N2["Too many, unless she likes it"]
+    Y -->|"pat her while it works"| L["She grows fond of it"]
+    B --> M{"What is in it?"}
+    M -->|"two kinds"| M1["They work together"]
+    M -->|"the same again"| M2["Stronger"]
+    M -->|"growing and shrinking"| M3["They undo each other"]
+    B -->|"set it down before her"| D["She drinks it"]
+    B -->|"she sleeps on the ground"| D2["Pour it into her mouth"]
+    B -->|"small Akipo"| D3["She fits into it"]
+```
 
 - **E** takes a bottle (it is in your item bar) and gives it to small Akipo. With her in your arms, **E** pours it over her: that
   works stronger.
@@ -358,6 +417,21 @@ Small Akipo:
 
 <details><summary>Show</summary>
 
+```mermaid
+flowchart TD
+    A(["Growing, in a barrel"]) -->|"one bottle"| B["Big for a minute and a half"]
+    A -->|"three bottles"| M["Big until midnight"]
+    B --> D{"What now?"}
+    M --> D
+    D -->|"E at her foot, or G at the stone"| P["Up on her palms"]
+    P -->|"jump"| P1["She puts you down"]
+    D -->|"G at a house"| H["She stomps it"]
+    D -->|"G twice at a house, really big"| H2["She picks it up"]
+    D -->|"you stand behind her"| T["She trips now and then. Timber!"]
+    S(["Small Akipo: one growing bottle"]) --> S3["About three metres tall for a while:<br/>she can carry you"]
+    U(["Usual size: one shrinking bottle, in a barrel"]) --> S3
+```
+
 - **Growing**, in a barrel for Akipo at her usual size: big for a minute and a half. Three of them in one barrel: until midnight.
 - **Growing** for small Akipo, a single bottle: she is about three metres tall for a while, and can carry you. One **shrinking**
   bottle in a barrel for big Akipo takes her to the same size.
@@ -374,6 +448,19 @@ Small Akipo:
 *Hint: Akipo is on her feet all day.*
 
 <details><summary>Show</summary>
+
+```mermaid
+flowchart TD
+    D(["What time is it?"]) -->|"noon or evening"| S["Akipo sits down now and then"]
+    S -->|"hop"| S1["She asks, then: into her lap"]
+    D -->|"late at night"| N["Akipo sleeps on the ground"]
+    N -->|"stroke her, climb about on her"| N1["She sleeps on"]
+    N -->|"a few pokes"| N2["She only opens her eyes"]
+    N -->|"tickle her, poke her eye, or G"| N3["She gets up"]
+    N -->|"she lies on her back: E on her"| N4["You sleep there, too"]
+    D -->|"night"| T["The twins nod off where they sit"]
+    T -->|"touch"| T1["Awake again"]
+```
 
 - At noon and in the evening Akipo sits down now and then: hop into her lap, she asks first. Late at night she lies down and sleeps.
 - A caress doesn't wake her, nor does climbing about on her. A few pokes only open her eyes; tickling or an eye poke gets her up,

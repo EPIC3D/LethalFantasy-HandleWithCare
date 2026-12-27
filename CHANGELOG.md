@@ -4,41 +4,118 @@
 
 Tested against LethalFantasy beta 1.0.3.
 
+> **⚠ Updating from 0.10.0 or older? The folder and the DLL have a new name.**
+>
+> - Old: `BepInEx\plugins\LFPoke\LFPoke.dll`
+> - New: `BepInEx\plugins\HandleWithCare\HandleWithCare.dll`
+>
+> **Please delete the old `LFPoke` folder**, with the game closed. If you put your own sounds into its
+> `sounds` folder, move that folder into `HandleWithCare` first. Your settings are kept.
+>
+> **Using my other mods, too?** They have been updated to go with this version. If you use one of
+> these, please install its new version as well:
+>
+> - [Gamepad](https://github.com/EPIC3D/LethalFantasy-Gamepad) 0.1.1
+> - [TTS](https://github.com/EPIC3D/LethalFantasy-TTS) 0.5.3
+> - [SimHub Haptics](https://github.com/EPIC3D/LethalFantasy-SimHub-Haptics) 1.3.1
+> - [Virtual Reality](https://github.com/EPIC3D/LethalFantasy-VirtualReality) 0.1.2
+
 The biggest update so far. The village in the lobby turns out to be more than a backdrop, and
 Akipo turns out to have a life of her own in it.
 
-**New, if you look for it**
+**The year-end release.** The first version came out on 22 November; five weeks later this is the
+13th. Between them they hold **54 things to discover** in the lobby, more than half of them new in
+this one, along with 11 kinds of bottles and 49 new animations. A rose-coloured orb in the lobby keeps count.
+Thank you for playing, and a happy new year!
 
-- Lost? There is a rose-coloured orb near the notice board. It hints at what you have not found yet
-  and explains what you have. The notice board itself is worth a look, too.
-- Akipo asks before she does something for you. You have no voice, but you have a head.
-- She can be cross with you, and you can talk it over.
-- Point somewhere and call her. She may come, she may follow, and she may take you at your word.
-- The glowing stone likes to be rubbed. It matters which way.
-- Somebody left bottles behind, and notes about them. And barrels. Not everything mixes well.
-- Some things look different from down there. Others from up there.
-- Akipo remembers what she likes, gets tired, and doesn't always want to be alone at night.
-  The twins get tired as well.
-- On all fours, some places like to be stroked for longer.
-- On New Year's Eve, be in the lobby after dark.
+As always, this list only says where to look. The answers are in the orb, and all of them in the
+[spoiler cheat sheet](docs/SPOILERS.md), which has new diagrams for all of this.
 
-**Good to know**
+### A village to look around in
 
-- **New file name:** the plugin is now `BepInEx\plugins\HandleWithCare\HandleWithCare.dll`. Keep your
-  `sounds` folder if you need it, then delete the old `LFPoke` folder; see the README. Your settings are kept.
+- **The rose-coloured orb** near the notice board has a page for each of the 54 discoveries: a hint for
+  what you have not found yet, an explanation for what you have. It remembers what you found.
+- **The notice board** can be read. So can the books and scrolls lying about. Whoever wrote them knew
+  something, though not everything.
+- **The glowing stone** likes to be rubbed. It matters which way, and it is not something to do in passing.
+- **Bottles, cups, food:** what used to be decoration can be taken. It goes into the game's own item bar,
+  each with its own picture.
+- **The water barrels** can be carried, too. They hold more than water, if you help a little.
+- Broken houses grow back after three minutes.
+
+### Talking without a voice
+
+- Akipo notices when you want something, tries to work out what, and **asks**. You answer with your
+  head: up and down, or left and right. There are a few more answers than yes and no.
+- When she is **cross** with you, every hop gets a reaction you can see. She can be talked round,
+  if it isn't too bad yet. Give your word, and better keep it.
+- She asks on other occasions as well: where you stand, how you like it, whether you two should rest.
+
+### Akipo on the move
+
+- **Point somewhere and press G:** you whistle, and she comes, goes there or follows you. She finds her way
+  between the houses and turns on her own feet.
+- Point at something other than the ground and she may take you at your word.
+- **In her hand, E puts you back on the ground.**
+
+### Small and big
+
+- Some things look different from down there, others from up there. There is a good deal to do at
+  either end, and somebody to do it with.
+- She can be good company at any size: she looks around, gets curious, thirsty or bored, has her own
+  ideas about where to go, and sometimes helps herself to things.
+- The twins have opinions about all of this. And hands.
+- Standing on somebody's palm is no waiting room any more.
+
+### Eleven kinds of bottles
+
+- Every kind does something of its own, and what it does depends on who gets it, and how.
+- Two at once can be something else altogether. Some mixes are lovely, some are loud, and at least one
+  is best answered with care.
+- Akipo **remembers** what she liked and what she didn't. She may say no.
+- None of it lasts longer than a minute and a half. Well, almost none.
+
+### The day has hours now
+
+- Akipo is on her feet all day. Look in on her at noon, in the evening and late at night.
+- The twins get tired as well, and are not at their most attentive then.
+- The people who lived here left their beds behind. Nobody has to be alone at night.
+- A gentle hand doesn't wake anybody. A rude one does.
+- **On New Year's Eve**, be in the lobby after dark.
+
+### Small things that make her more alive
+
+- On all fours, her eyes and her face are with you now, not only her head. Some places there like to be
+  stroked for longer.
+- You feel her weight: a little shake for each knee as she kneels or sits down, bits of ground falling
+  from her soles, softer ground where she is soft.
+- Her body gives way to gravity when she lies down, too.
+- When she would like more, or rather not, her feet can say so as well.
+
+### Good to know
+
 - Ducking down in front of Akipo no longer has a meaning of its own: hop, and she asks what you
   would like. `[Ask] Enabled = false` brings the old way back.
-- In her hand, **E** puts you back on the ground.
 - `HopHelp` moved from `[LapYou]` to `[Lobby]` and is a number now (`0` = off). If you had switched
   it off, please do so again.
-- Some of the new movements are based on Adobe Mixamo animations; see the notes in the README.
-- New settings for nearly all of it: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+- What you do with **E** also works with the game's own interact key, if you have changed it, and with
+  its gamepad button (not tested with a real controller yet).
+- 49 new animations are in the mod, based on Adobe Mixamo: walking and turning, sitting, lying down
+  and sleeping, looking around, waving and other gestures. See the notes in the README.
+- New settings for nearly all of it, so you can switch off what you don't like:
+  [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+- This is a lot of new things at once. If something looks odd or gets stuck, please tell me what you
+  were doing. Loading the lobby again usually helps.
 
-**Fixes and polish**
+### Fixes and polish
 
 - Faces no longer get stuck after a reaction, and scenes that are cut short end properly.
-- Shorter hitches when you enter the lobby and touch somebody for the first time.
-- The help texts say what the mod really does.
+- Shorter hitches when you enter the lobby and touch somebody for the first time: the mod prepares
+  itself while you come in.
+- If a game update breaks one part of the mod, the other parts keep working.
+- On a fresh install the recorded sounds are all saved the first time, and nothing stays silent until then.
+- Key prompts look like the game's own and no longer get in each other's way.
+- The help texts and the settings list say what the mod really does.
 
 ## 0.10.0 – her turn
 

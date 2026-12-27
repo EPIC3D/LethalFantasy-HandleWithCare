@@ -156,9 +156,9 @@ docs/CONFIGURATION.md       All settings and custom sounds
   game's own alpha build. They are the intellectual property of the game's
   author, **LadyAlice**, and are **not** covered by this project's MIT license.
   They are not in this repository.
-- **Mixamo:** some of the everyday movements in the DLL (walking, sitting down,
-  waving and the like) are based on animations from [Mixamo](https://www.mixamo.com)
-  by Adobe, converted to her skeleton. They are part of the mod only, are **not**
+- **Mixamo:** 49 of the movements in the DLL (walking and turning, sitting, lying
+  down and sleeping, looking around, waving and other gestures) are based on
+  animations from [Mixamo](https://www.mixamo.com) by Adobe, converted to her skeleton. They are part of the mod only, are **not**
   covered by the MIT license, and are not in this repository.
 - No other game content is included or redistributed: no game, Unity, BepInEx or
   Harmony binaries, no game audio and no dialogue text. The mod only refers to
