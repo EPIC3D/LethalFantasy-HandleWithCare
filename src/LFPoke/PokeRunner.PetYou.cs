@@ -18,7 +18,7 @@ namespace LFPoke
 
         private void BindPetYou(ConfigFile cfg)
         {
-            _petYouOn = cfg.Bind("PetYou", "Enabled", true, "Akipo, lobby free roam: jump a few times close in front of her and she crouches down to pat your head. You can move freely; walk away and she stands up again.");
+            _petYouOn = cfg.Bind("PetYou", "Enabled", true, "Akipo, lobby free roam: jump a few times close in front of her and she crouches down to pat your head (with [Ask] Enabled she asks first). You can move freely; walk away and she stands up again.");
             _petYouJumps = cfg.Bind("PetYou", "Jumps", 3, "How many jumps (close to her, shortly after one another) ask for it.");
             _petYouSpeed = cfg.Bind("PetYou", "AnimationSpeed", 1.8f, "Speed of the patting animation (1 = as slow as in the game's own scene).");
         }
@@ -59,10 +59,12 @@ namespace LFPoke
             if (PetYouFree(PlayerDriver.LocalPlayer) && PetMoodOk(g)) SayIdle(CharacterType.Akipo, lines, queue: true);
         }
 
-        private static float HipUnit(Giantess g) => Mathf.Max(0.01f, g.animator.humanScale * g.animator.transform.lossyScale.y);
+        internal static float HipUnit(Giantess g) => Mathf.Max(0.01f, g.animator.humanScale * g.animator.transform.lossyScale.y);
 
         /// <summary>You walk about on your own: not held, climbing, kissed, eaten or in a nest.</summary>
-        private bool PetYouFree(PlayerDriver pl) => InLobbyNow && pl != null && pl.controller != null && !pl.footGrabbed && !IsClimbing()
+        private bool PetYouFree(PlayerDriver pl) => !TinyInArms && FreeButForHer(pl);
+        /// <summary>The same, small Akipo in your arms or not.</summary>
+        private bool FreeButForHer(PlayerDriver pl) => InLobbyNow && (!_bsOn || _bsLap) && !_hcOn && !GpOn && pl != null && pl.controller != null && !pl.footGrabbed && !IsClimbing()
             && Time.frameCount - Plugin_Active.HeldFrame > 3 && _kiss == KissPhase.None && !_nestOn && !_eating && !_dropping;
 
         private bool PetMoodOk(Giantess g) => !_moods.TryGetValue(g, out var m) || LevelOf(m.annoyance) < 2;
@@ -85,21 +87,27 @@ namespace LFPoke
             _petWasJumping = jumping;
             if (_petG != null) { if (_petLap) LapSurface(_petG, pl, hop); PetMirror(_petG, pl); PetArm(_petG, pl); if (_petLap) LapHug(_petG, pl, hop); PetSoundFade(_petG, pl); PetStrokeSound(_petG); _petHops = 0; }
             else { _petG = null; _petW = 0f; PetSoundFade(null, pl); }
-            LapSleep(_petG != null && _petLap ? _petG : null, pl);
+            LapSleep(_petG != null && _petLap ? _petG : null, pl); BedSleepTick(pl); BedSitTick(pl);
+            ChestHop(pl, hop);
+            WatchBack();
+            TalkWatch(pl);
+            bool asking = AskTick(pl);
+            if (asking) _petHops = 0;
             WatchDucks(pl);
-            MassageLift();
+            MassageLift(); TagPose(); TagPressPose();
             FoursHand(pl);
             FoursForgive();
-            if (hop && _petG == null) AllFoursHop(pl);
-            if (!hop || _petG != null || !_petYouOn.Value || !PetYouFree(pl)) return;
+            if (hop && _petG == null && !asking) AllFoursHop(pl);
+            if (!hop || asking || _askFor != AskFor.None || _petG != null || !(_petYouOn.Value || (_askOn.Value && _lapYouOn.Value)) || !PetYouFree(pl)) return;
 
+            if (SulkHop(pl)) { _petHops = 0; return; }
             Giantess g = NearestToAsk(pl, "hop");
             if (g == null) { _petHops = 0; return; }
-            if (Time.time - _petHopAt > PetJumpGap) _petHops = 0;
+            if (Time.time - _petHopAt > AskGap) _petHops = 0;
             _petHopAt = Time.time;
-            if (++_petHops < Mathf.Max(1, _petYouJumps.Value)) return;
+            if (++_petHops < Mathf.Max(1, _petYouJumps.Value)) { Notice(g, _petHops, _petYouJumps.Value); return; }
             _petHops = 0;
-            StartCoroutine(PetYou(g));
+            AskOrStart(g, _petYouOn.Value ? AskFor.Pet : AskFor.Lap);
         }
 
         /// <summary>Akipo, standing idle with you close in front of her.</summary>
@@ -110,7 +118,7 @@ namespace LFPoke
                 if (!IsAkipo(x) || x.animator == null || !CanAnimate(x) || Fidgeting(x) || !PetMoodOk(x)) continue;
                 PetWhere(x, pl.transform.position, out float d, out float a);
                 if (_debug.Value) Log.LogInfo($"[PetYou] {what}: distance {d:0.00} (max {PetNear:0.00}), angle {a:0} (max {PetFrontAngle:0})");
-                if (d <= PetNear && a <= PetFrontAngle) return x;
+                if (d <= PetNear && a <= PetFrontAngle && TurnedAway(x) <= FaceHer) return x;   // (you face her as well)
             }
             return null;
         }
@@ -124,6 +132,7 @@ namespace LFPoke
                 if (!anim.HasState(0, s)) { Log.LogInfo("[PetYou] this animator has no headpat animation"); yield break; }
             var beh = ai.currentBehaviour as GiantessBehaviourStandIdle;
             if (g.giantessIK == null || beh == null) yield break;
+            if (ShoesOffForPose(g)) { yield return null; if (!CanAnimate(g)) yield break; }   // her new foot rig settles for a frame
 
             var ex = g.expressionManager;
             float speed0 = anim.speed, sleeveDown0 = ex != null ? ex.sleevesDownTarget : 0f, sleeveBack0 = ex != null ? ex.sleevesBackTarget : 0f;
@@ -138,9 +147,9 @@ namespace LFPoke
             beh.interruptTime = Time.time + 9999f;   // no idle fidget meanwhile
             try
             {
-                Log.LogInfo("[PetYou] she crouches down to pat you");
+                Found("pat"); Log.LogInfo("[PetYou] she crouches down to pat you");
                 ex?.mouthOverride.SetBehaviour(ExpressionEnum.MouthSmile);
-                SayIdle(CharacterType.Akipo, InRole(RoleMoment.PetStart, PetStartLines));
+                SayStart(YesPetLines, InRole(RoleMoment.PetStart, PetStartLines));
                 me = PlayerDriver.LocalPlayer?.controller?.m_CharacterController;
                 foreach (var armRoot in new[] { anim.GetBoneTransform(HumanBodyBones.RightUpperArm), anim.GetBoneTransform(HumanBodyBones.LeftUpperArm) })
                     if (me != null && armRoot != null) foreach (var c in armRoot.GetComponentsInChildren<Collider>(true))
@@ -149,7 +158,7 @@ namespace LFPoke
                 // down, turning toward you on the way
                 Vector3 to = PlayerDriver.LocalPlayer.transform.position - pos0; to.y = 0f;
                 Quaternion rot1 = to.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(to) * Quaternion.Euler(0f, -PetHandYaw, 0f) : rot0;
-                anim.CrossFadeInFixedTime(down, 0.6f, 0);
+                anim.CrossFadeInFixedTime(down, 0.6f, 0); StartCoroutine(DownThud(g, 0.25f));
                 float t0 = Time.time, awayT = 0f, talkAt = Time.time + 12f;
                 bool patting = false;
                 while (Hers())
@@ -239,6 +248,7 @@ namespace LFPoke
 
         /// <summary>Her patting arm: solid for nobody while it reaches for you (it would shove you around).</summary>
         private bool PetArmSoft(Giantess g, HumanBodyBones b) => (FoursHandUp && g == _foursG && (b == HumanBodyBones.LeftHand || b == HumanBodyBones.LeftUpperArm || b == HumanBodyBones.LeftLowerArm))
+            || NbArmSoft(g, b)
             || _petG != null && g == _petG
             && ((_petLap && b != HumanBodyBones.Hips && b != HumanBodyBones.Head)   // on her lap: arms and legs (the lap surface stands in)
                 || b == HumanBodyBones.LeftHand || b == HumanBodyBones.LeftUpperArm || b == HumanBodyBones.LeftLowerArm || b == HumanBodyBones.RightHand || b == HumanBodyBones.RightUpperArm || b == HumanBodyBones.RightLowerArm);

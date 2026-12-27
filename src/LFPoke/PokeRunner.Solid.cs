@@ -89,6 +89,7 @@ namespace LFPoke
                     if (a == HumanBodyBones.Hips && InHerLap(g))
                     {   // in her lap you may snuggle right up to her belly (standing about, the capsule keeps you clear of her clothes)
                         if (_listenG == g) { col.enabled = false; _lapRadSeen = Time.time; continue; }   // (its size is kept: back to full it would throw you out of her arms)
+                        if (_bsLap && _bsGame) { col.enabled = false; _lapRadSeen = Time.time; _lapFit = true; continue; }   // (waking up in her lap: you lie closer to her than it would let you)
                         rad = LapBodyRadius(g, pl, pa, pb, u, rad);
                     }
                     // her head: sized by her face, not her body – it ends well behind her lips (you can reach them)
@@ -97,7 +98,7 @@ namespace LFPoke
                         Vector3 ax = (pb - pa).normalized; Vector3 off = lipP - pa; off -= Vector3.Dot(off, ax) * ax;
                         if (off.magnitude > 1e-4f) rad = Mathf.Min(rad, off.magnitude * 0.7f);
                     }
-                    if (a == HumanBodyBones.Head && g == _foursG) SkullSize(g, u, ref pa, ref pb, ref rad);   // down at your height you walk right into it: as big as it looks
+                    if (a == HumanBodyBones.Head && (g == _foursG || NiAsleep(g))) SkullSize(g, u, ref pa, ref pb, ref rad);   // down at your height you walk right into it: as big as it looks
                     col.transform.SetPositionAndRotation((pa + pb) * 0.5f, Quaternion.LookRotation(pb - pa, ta.up));
                     float hgt = Vector3.Distance(pa, pb) + 2f * rad;   // (each change rebuilds the shape: only real ones)
                     if (Mathf.Abs(col.radius - rad) > 0.002f * rad) col.radius = rad;
@@ -107,7 +108,7 @@ namespace LFPoke
             }
         }
 
-        private float _lapRad = -1f, _lapRadWant, _lapRadAt, _lapRadSeen = -99f;
+        private bool _lapFit; private float _lapRad = -1f, _lapRadWant, _lapRadAt, _lapRadSeen = -99f;
 
         /// <summary>In her lap: as thick as she really is right in front of you, so you can snuggle up to her belly but your eyes stay outside of it.</summary>
         private float LapBodyRadius(Giantess g, PlayerDriver pl, Vector3 pa, Vector3 pb, float u, float full)
@@ -115,6 +116,11 @@ namespace LFPoke
             if (_lapRad < 0f || Time.time - _lapRadSeen > 0.5f) { _lapRad = _lapRadWant = full; _lapRadAt = 0f; }   // (just climbed in: from the outside inward)
             _lapRadSeen = Time.time;
             var cam = Camera.main; var cc = pl.controller != null ? pl.controller.m_CharacterController : null;
+            if (_lapFit && cc != null)
+            {   // you have just sat up in her lap: it begins as thick as there is room for, not to push you out to her knees
+                _lapFit = false; Vector3 me = cc.transform.TransformPoint(cc.center), ax = pb - pa, off = me - (pa + ax * Mathf.Clamp01(Vector3.Dot(me - pa, ax) / Mathf.Max(1e-6f, ax.sqrMagnitude)));
+                _lapRad = _lapRadWant = Mathf.Clamp(off.magnitude - cc.radius * cc.transform.lossyScale.x - 0.02f, 0.05f * u, full); _lapRadAt = 0f;
+            }
             if (cam != null && cc != null && Time.time >= _lapRadAt)
             {
                 _lapRadAt = Time.time + 0.1f;
@@ -263,7 +269,8 @@ namespace LFPoke
         {
             if (!_debug.Value || _touchG == null || Time.time - _touchAt > 1f) return;
             Vector2 m = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width / 2f, Screen.height / 2f) : (Vector2)Input.mousePosition;
-            string txt = $"{_touchHit.part}  |  {_touchHit.renderer}  |  {_touchHit.bone}" + (_strokeG != null ? (_strokeFace ? (_onEar ? "  [face stroke: ear]" : "  [face stroke]") : _strokeFoot ? "  [foot stroke]" : "  [head stroke]") : "");
+            string part = _touchHit.part == BodyPart.Tummy && !IsTummy(_touchG, _touchHit.point) ? "Back / side" : _touchHit.part.ToString();
+            string txt = $"{part}  |  {_touchHit.renderer}  |  {_touchHit.bone}" + (_strokeG != null ? (_strokeFace ? (_onEar ? "  [face stroke: ear]" : "  [face stroke]") : _strokeFoot ? "  [foot stroke]" : "  [head stroke]") : "");
             var r = new Rect(m.x + 24f, Screen.height - m.y + 8f, 700f, 24f);
             GUI.color = new Color(0f, 0f, 0f, 0.7f); GUI.Label(new Rect(r.x + 1f, r.y + 1f, r.width, r.height), txt);
             GUI.color = Color.yellow; GUI.Label(r, txt);
@@ -288,7 +295,7 @@ namespace LFPoke
         private float _hatCharge;
         private Vector3 _hatBase = Vector3.one;
 
-        private static bool IsHat(MeshPick.Hit h) { var n = (h.renderer ?? "").ToLowerInvariant(); return n.StartsWith("hat") || n.Contains(" hat") || (h.bone ?? "").StartsWith("Hat"); }
+        private static bool IsHat(MeshPick.Hit h) { var n = (h.renderer ?? "").ToLowerInvariant(); return n.StartsWith("hat", System.StringComparison.Ordinal) || n.Contains(" hat") || (h.bone ?? "").StartsWith("Hat", System.StringComparison.Ordinal); }
 
         /// <summary>A click on her hat: it charges with magic (a glitter that grows); the second click and it vanishes.</summary>
         private void HatClick(Giantess g)
@@ -352,7 +359,7 @@ namespace LFPoke
             {
                 var n = r.name.ToLowerInvariant();
                 if (r is ParticleSystemRenderer) continue;
-                if (!(n.StartsWith("hat") || n.Contains(" hat"))) continue;   // by name only (the body is skinned to the hat bone too)
+                if (!(n.StartsWith("hat", System.StringComparison.Ordinal) || n.Contains(" hat"))) continue;   // by name only (the body is skinned to the hat bone too)
                 _hatRs.Add(r); if (_hatR == null) _hatR = r;
             }
             // her hat's own decorations (bow, flower…) go with it: only pieces that move with the hat bone alone –

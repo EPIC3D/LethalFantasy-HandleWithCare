@@ -43,7 +43,7 @@ namespace LFPoke
             _fhCount = 0;
             if (!FoursHandReaches(g, PlayerDriver.LocalPlayer, 1f)) { if (_debug.Value) Log.LogInfo("[FoursHand] you are out of her reach"); return; }
             _fhReach = true; _fhOutT = 0f; _fhUntil = Time.time + Mathf.Max(3f, _fhSeconds.Value);
-            Log.LogInfo("[FoursHand] she strokes you back");
+            Found("hand"); Log.LogInfo("[FoursHand] she strokes you back");
             SayIdle(CharacterType.Akipo, InRole(RoleMoment.PetTalk, PetLines));
         }
 

@@ -3,7 +3,9 @@
 > **Spoilers ahead.** Half the fun of this mod is finding things out yourself. Each section starts
 > with a small hint; open the box only if you want the whole answer.
 
-Works for Handle With Care **0.10.0** (LethalFantasy beta 1.0.3).
+Works for Handle With Care **0.11.0** (LethalFantasy beta 1.0.3).
+
+The same hints are in the game: look for the rose-coloured orb near the notice board in the lobby.
 
 ---
 
@@ -72,8 +74,8 @@ stateDiagram-v2
   on her warm-up ladder.
 - Head pats calm her down. Pats while she is already calm become **goodwill** – a buffer that soaks up
   the next few annoyances before she gets angry.
-- The angrier she is, the shorter her fuse and the slower she calms down. Leave her alone and she cools
-  off by one level a minute.
+- The angrier she is, the shorter her fuse and the slower she calms down. Left alone for a minute
+  she cools off by one level, but no further: the rest is up to you.
 - Full in-game affection makes everyone more patient (Blue only at maximum).
 
 </details>
@@ -164,7 +166,7 @@ flowchart LR
   hold **E** to ask her to pick you up.
 - Climbing fills her growth bar – she grows, stage by stage, and shrinks back after you let go.
 - Grown (also by her pendant), her body is no longer soft with the lobby: houses break
-  (they come back on reload). Can be turned off: `Growth.DestroyWhenGrown`.
+  (they grow back after three minutes). Can be turned off: `Growth.DestroyWhenGrown`.
 
 </details>
 
@@ -213,7 +215,7 @@ flowchart TD
 
 ## Akipo's turn
 
-*Hint: in the lobby, get her attention. Hop, or duck – and mind which side of her you are on.*
+*Hint: in the lobby, get her attention. Hop – and mind which side of her you are on.*
 
 <details><summary>Show</summary>
 
@@ -222,8 +224,9 @@ flowchart TD
     A(["Get Akipo's attention"]) --> F["In front of her"]
     A --> B["Behind her"]
     A --> T["At her foot"]
-    F -->|"jump 3 times"| P["She crouches and pats your head"]
-    F -->|"crouch 3 times"| L["She sits down: jump into her lap"]
+    F -->|"jump 3 times"| Q0["She asks: headpats or her lap?"]
+    Q0 -->|"nod"| P["She crouches and pats your head"]
+    Q0 -->|"nod"| L["She sits down: jump into her lap"]
     B -->|"jump 6 times"| Q["Down on all fours"]
     T -->|"stroke her bare foot 3 times"| M["She holds it out: foot massage"]
     L -->|"stroke her belly"| L1["She hugs you.<br/>Push outward to get out"]
@@ -238,17 +241,145 @@ flowchart TD
 All of this works in lobby free roam, without a menu. You can always move; walk away and she goes
 back to normal. She must not be annoyed with you.
 
-- **Headpat:** jump **3 times** close in front of her: she crouches down and pats your head.
-- **Lap:** **crouch 3 times** close in front of her: she sits down. Jump into her lap and she caresses you.
+- **Ask her:** jump **3 times** close in front of her. She offers headpats or her lap, in random order. **Nod** (look down and
+  up a few times) for yes; **shake your head** (left and right) and she offers the other one.
+  With `[Ask] Enabled = false` she doesn't ask: 3 jumps = headpats, 3 crouches = her lap.
+- **Headpat:** she crouches down and pats your head.
+- **Lap:** she sits down. Jump into her lap and she caresses you.
   - Stroke her belly and she **hugs** you. Push outward for a moment to get out.
   - Poke or stroke her belly 3 times, then **L** to listen. Keep still long enough and you doze off.
 - **Foot massage:** stroke her bare foot gently 3 times and she holds it out for you.
 - **On all fours:** jump **6 times** close **behind** her. Again, or walk away, and she gets up.
   - Stroke one of her hands: she strokes your head.
   - Hold on to a foot: she lifts it with you. Keep holding the right one for more.
-  - Climb on her back and stroke it, for a while; or pat her head from up there.
+  - Climb on her back and stroke it for a while: she grows, stage by stage (up to six). Or pat her head from up there.
+  - If she can see you she sometimes asks you something. Nod, or shake your head.
   - Make her really cross and she gets up – in front of her, you get flicked away. She won't do it
     again until you calm her down completely.
+
+</details>
+
+## Making up
+
+*Hint: she is cross, and you hop in front of her anyway?*
+
+<details><summary>Show</summary>
+
+She tosses her head away from you. A little cross (level 2), she hears you out after the third hop; at level 3 and 4 there is no
+talking to her. Sometimes she asks by herself whether you did it on purpose. You answer with your view:
+
+| Answer | What you do |
+|---|---|
+| **Yes** | look down and up a few times |
+| **No** | look left and right a few times |
+| **Sorry** | hang your head: look down, away from her face, for about a second |
+| **"Wasn't me"** | look up and away; you start whistling, and she sees through you |
+| **Stare** | look into her eyes and do nothing until her patience runs out |
+
+```mermaid
+flowchart TD
+    Q(["Are you doing this on purpose?"]) --> A{"Your answer"}
+    A -->|"no, or sorry"| N["One level calmer"]
+    A -->|"whistle"| W["Half a level calmer"]
+    A -->|"yes"| F(["Do you really think it's funny?"])
+    F -->|"no"| L["One level calmer"]
+    F -->|"yes"| E["One level angrier"]
+```
+
+If your answer calmed her down, keep your word for 30 seconds. Annoy her before that and it is worse than it was.
+
+</details>
+
+## Walking with Akipo
+
+*Hint: she would come along, if only you pointed.*
+
+<details><summary>Show</summary>
+
+- **G**: she walks where you look. At her or at yourself: she comes to you. **G twice**: she follows you, until you press it
+  twice again. **Hold G**: she goes back to her place.
+- In her hand, **E** puts you back on the ground.
+
+</details>
+
+## The glowing stone
+
+*Hint: round and round its sign. Mind the direction.*
+
+<details><summary>Show</summary>
+
+- **Against the clock:** Akipo is small until midnight. Rub it again to end it early. She gets restless before she grows back:
+  put her down in time and stand aside.
+- **With the clock:** everything is put right: her own size, and no bottle works on her any more.
+
+Small Akipo:
+
+- **G** at her takes her in your arms and puts her down again; **G twice** and she follows you.
+- Pat her head. Stay near a twin with her, and the twin may pick her up.
+- She opens doors, looks into houses, gets thirsty and curious, and helps herself to what stands about.
+- Put her on a bed and she lies down. Asleep, she can be taken up and laid on another bed; put her on her feet and she wakes.
+- In a double bed, lie down beside her (**E**), or sit down with her on the edge first and wait for her question.
+
+</details>
+
+## Bottles, barrels and notes
+
+*Hint: every kind of bottle does something of its own. Whoever left them wrote it down – more or less.*
+
+<details><summary>Show</summary>
+
+- **E** takes a bottle (it is in your item bar) and gives it to small Akipo. With her in your arms, **E** pours it over her: that
+  works stronger.
+- The books and scrolls (**E**) are notes on the bottles.
+- She learns what each one does, and may turn down what she doesn't care for. Pat her while one works and she grows fond of it.
+  A third within a few minutes is too many, unless she likes it.
+- **Barrels:** for Akipo at her usual size. Pour up to three bottles into an open barrel (**E**), carry it to her and set it down.
+  Two kinds work together, the same one again makes it stronger; growing and shrinking undo each other.
+- Small Akipo fits *into* a barrel.
+- While big Akipo sleeps on the ground, a barrel can be poured into her mouth.
+
+| Mix | What happens |
+|---|---|
+| **growing + love** (small) | she comes after you, takes you up and doesn't put you down |
+| **love**, in a barrel (big) | the same, on her palms |
+| **love + sneezing** | the sneeze makes you tiny, and she carries you about |
+| **love + sleepy** | she looks for a bed and wants you beside her |
+| **rainbow** | she dances. Big, the ground shakes |
+| **rainbow + glowing** | small fireworks out of her hair |
+| **growing + hiccups** | every hiccup leaves her a little bigger |
+| **green + brown**, in a barrel (big) | her sole itches. **Nod**: a game of tag. **Shake your head**: she steps on you; jump quickly to wriggle free |
+| **2 x shrinking**, poured into her mouth asleep | she becomes small and sleeps on |
+
+</details>
+
+## Big Akipo
+
+*Hint: some things get better with more of it.*
+
+<details><summary>Show</summary>
+
+- **Growing**, in a barrel for Akipo at her usual size: big for a minute and a half. Three of them in one barrel: until midnight.
+- **Growing** for small Akipo, a single bottle: she is about three metres tall for a while, and can carry you. One **shrinking**
+  bottle in a barrel for big Akipo takes her to the same size.
+- Growing poured over her while she is tiny on your palm, or small Akipo put into a barrel with two of them: she grows until
+  midnight, stage by stage. Have some room around you.
+- At her foot **E**, or **G** at the stone: she takes you up on her palms. Jump and she puts you down.
+- **G** at a house: she goes there and stomps it. Really big, **G twice**: she picks it up.
+- She trips now and then. Don't stand behind her.
+
+</details>
+
+## Noon, evening, night
+
+*Hint: Akipo is on her feet all day.*
+
+<details><summary>Show</summary>
+
+- At noon and in the evening Akipo sits down now and then: hop into her lap, she asks first. Late at night she lies down and sleeps.
+- A caress doesn't wake her, nor does climbing about on her. A few pokes only open her eyes; tickling or an eye poke gets her up,
+  and so does **G**. Lying on her back, she is a bed for you, too (**E**).
+- The twins nod off at night where they sit. A touch wakes them.
+- On New Year's Eve (by your computer's clock) there are fireworks, from the lobby's midnight till dawn.
 
 </details>
 

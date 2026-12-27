@@ -348,6 +348,7 @@ namespace LFPoke
             if (KissView(ref rot)) turned = true;
             if (ListenView(ref rot)) turned = true;
             if (NestView(ref rot)) turned = true;
+            if (BedView(ref rot)) turned = true;
             if (CamJolt(out var jq)) { rot = rot * jq; turned = true; }
             return turned;
         }
@@ -355,9 +356,9 @@ namespace LFPoke
         /// <summary>The mouse ray through the view as it is shown (so you can keep poking while it is turned).</summary>
         private Ray ViewRay(Camera cam, Vector3 mouse)
         {
-            if (cam != Camera.main || !ViewTurn(cam, out var rot)) return cam.ScreenPointToRay(mouse);
+            if (cam != Camera.main || !(ViewTurn(cam, out var rot) | BedSitPos(cam, out var sit))) return cam.ScreenPointToRay(mouse);
             var saved = cam.transform.rotation; var savedP = cam.transform.position;
-            bool moved = NestPos(cam, out var np);
+            bool moved = NestPos(cam, out var np); if (!moved && _bseW > 0f) { moved = true; np = sit; }
             cam.transform.rotation = rot; if (moved) cam.transform.position = np;
             var ray = cam.ScreenPointToRay(mouse);
             cam.transform.rotation = saved; cam.transform.position = savedP;
@@ -378,7 +379,7 @@ namespace LFPoke
                 rot = rot * Quaternion.Euler(0.6f * _slime * Mathf.Sin(t * 1.9f), 0.5f * _slime * Mathf.Sin(t * 1.3f + 1f), 1.4f * _slime * Mathf.Sin(t * 1.1f));
                 turn = true;
             }
-            NestMove(c);
+            NestMove(c); BedMove(c);
             if (!turn) return;
             _camSavedRot = c.transform.rotation;
             _camTurned = true;
@@ -387,7 +388,7 @@ namespace LFPoke
 
         private void OnCamPostRender(Camera c)
         {
-            if (c == Camera.main) { RestoreKnead(); NestRestore(c); }
+            if (c == Camera.main) { RestoreKnead(); BedRestore(c); NestRestore(c); }
             if (!_camTurned || c != Camera.main) return;
             c.transform.rotation = _camSavedRot;
             _camTurned = false;
@@ -468,7 +469,7 @@ namespace LFPoke
             return _mouthShapes[g] = list.ToArray();
         }
 
-        private bool _mouthShapeOn, _mouthJoked;
+        private bool _mouthShapeOn;
         private float _mouthOpenedAt;
         private int _lastJoke = -1;
 
@@ -501,7 +502,7 @@ namespace LFPoke
         private void MouthJoke()
         {
             var g = _mouthG;
-            _mouthOpen = false; _mouthJoked = true;
+            _mouthOpen = false;
             if (g == null) return;
             try
             {
@@ -538,7 +539,7 @@ namespace LFPoke
 
         // Her open mouth: the laugh shape, opened further with the talking "O" (like mid-sentence).
         // "E" bares the teeth a little.
-        private static float MouthWeight(string shape) => shape.EndsWith(" O") ? 40f : shape.EndsWith(" E") ? 35f : 80f;
+        private static float MouthWeight(string shape) => shape.EndsWith(" O", System.StringComparison.Ordinal) ? 40f : shape.EndsWith(" E", System.StringComparison.Ordinal) ? 35f : 80f;
 
         private void SetMouthShapes()
         {
@@ -553,6 +554,6 @@ namespace LFPoke
         }
 
         // After every LateUpdate (the face's own animation included), just before the meshes are skinned.
-        private void OnBeforeRenderMouth() { SetMouthShapes(); ApplyKissMouth(); ApplyKnead(); ApplySwell(); ApplyRedSwell(); ApplyHands(); long tD = Perf.Now(); if (_skinDent.Value) Dent3D.Apply(); else Dent3D.Release(); Perf.Add("dent3d", tD); UpdateMarks(); ApplySquint(); }   // marks last: after the cloth physics moved her breasts
+        private void OnBeforeRenderMouth() { if (_baCopy != null) Safe("barrel", _dBarrel ??= BarrelPlace); if (_brews.Count > 0) Safe("brew", _dBrew ??= BrewPlace); if (TinyInArms) Safe("tinyhold", _dTinyHold ??= PlaceTiny); if (!float.IsNaN(_dpY)) Safe("dip", _dDip ??= DipPlace); if (_rpIn) Safe("tinypicked", _dTinyPicked ??= PlacePicked); if (_cuMine != null || _cuHers != null || _cuHead > 0f || _slOn) Safe("cupsat", _dCupsAt ??= PlaceCups); SetMouthShapes(); ApplyKissMouth(); ApplyKnead(); ApplySwell(); ApplyRedSwell(); ApplyHands(); long tD = Perf.Now(); if (_skinDent.Value) Dent3D.Apply(); else Dent3D.Release(); Perf.Add("dent3d", tD); UpdateMarks(); ApplySquint(); }   // marks last: after the cloth physics moved her breasts
     }
 }

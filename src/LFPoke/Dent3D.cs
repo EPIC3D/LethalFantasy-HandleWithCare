@@ -30,8 +30,8 @@ namespace LFPoke
         private static readonly List<Target> _ts = new List<Target>();
         private static Giantess _g;
         private static float _amt, _idleSince = -1f, _candAt;
-        private static readonly Vector3[] _c = new Vector3[2], _nrm = new Vector3[2];
-        private static int _nc;
+        private static readonly Vector3[] _c = new Vector3[Spots], _nrm = new Vector3[Spots]; internal const int Spots = 6;
+        private static int _nc; private static readonly float[] _k = { 1f, 1f, 1f, 1f, 1f, 1f }; private static bool _quick;   // how much of the depth each spot gets; at once instead of slowly
         private static float _radius, _depth;
         internal static float Wobble;
         internal static bool Snappy;    // the dent follows at once (a flinch), not the slow sink of a palm   // -1…1: the skin under the hands ripples (her tummy growling); 0 = still
@@ -66,8 +66,15 @@ namespace LFPoke
                 _candAt = 0f;
             }
             _c[0] = c0; _nrm[0] = n0.normalized; _c[1] = c1; _nrm[1] = n1.normalized; _nc = (c1 - c0).sqrMagnitude > 1e-10f ? 2 : 1;
-            _radius = radius; _depth = depth;
+            _radius = radius; _depth = depth; _k[0] = _k[1] = 1f; _quick = false;
             _pressedThisFrame = true;
+        }
+
+        /// <summary>The same for a trail of spots, each with its own share of the depth (your footprints on her).</summary>
+        internal static void PressMany(Giantess g, Vector3[] at, Vector3[] n, float[] share, int count, float radius, float depth)
+        {
+            count = Mathf.Min(count, Spots); if (count < 1) return; Press(g, "", at[0], n[0], at[0], n[0], radius, depth); _quick = true; _nc = count;
+            for (int i = 0; i < count; i++) { _c[i] = at[i]; _nrm[i] = n[i].normalized; _k[i] = share[i]; }
         }
 
         /// <summary>Every frame (before rendering, after the hands are placed).</summary>
@@ -77,7 +84,7 @@ namespace LFPoke
             for (int k = _ts.Count - 1; k >= 0; k--)
                 if (_ts[k].smr == null || _ts[k].smr.sharedMesh != _ts[k].copy) _ts.RemoveAt(k);   // outfit changed / gone
             if (_ts.Count == 0) { _amt = 0f; _applied = 0f; return; }
-            _amt = Mathf.MoveTowards(_amt, _pressedThisFrame ? 1f : 0f, Time.deltaTime * (Snappy ? 12f : _pressedThisFrame ? 1.2f : 1.5f));   // sinks in gradually (~0.8 s), comes back a bit quicker
+            _amt = Mathf.MoveTowards(_amt, _pressedThisFrame ? 1f : 0f, Time.deltaTime * (Snappy ? 12f : _quick && _pressedThisFrame ? 8f : _pressedThisFrame ? 1.2f : 1.5f));   // sinks in gradually (~0.8 s), comes back a bit quicker
             _pressedThisFrame = false;
             if (_amt <= 0f)
             {
@@ -131,8 +138,8 @@ namespace LFPoke
                         const float core = 0.4f;
                         float u = Mathf.Clamp01((s - core) / (1f - core));
                         float q = 1f - u * u, f = q * q;
-                        float slope = s > core ? 4f * u * q / (1f - core) * depth / rad : 0f;   // its wall's steepness
-                        push += -_nrm[k] * depth * f;
+                        float slope = s > core ? 4f * u * q / (1f - core) * depth * _k[k] / rad : 0f;   // its wall's steepness
+                        push += -_nrm[k] * depth * _k[k] * f;
                         if (s > 1e-4f) tilt += -lat / lat.magnitude * slope;           // the wall faces the middle
                     }
                     if (push.sqrMagnitude < 1e-14f) continue;
@@ -142,7 +149,7 @@ namespace LFPoke
                     _appliedNow = Mathf.Max(_appliedNow, push.magnitude);
                     var inv = m.inverse;
                     t.v[i] = t.baseV[i] + inv.MultiplyVector(push);
-                    t.n[i] = inv.MultiplyVector((wn + tilt * 1.5f).normalized).normalized;
+                    t.n[i] = inv.MultiplyVector((wn + tilt * (_quick ? 2.5f : 1.5f)).normalized).normalized;
                     now.Add(i); t.mark[i] = t.stamp;
                 }
                 foreach (int i in t.touched) if (t.mark[i] != t.stamp) { t.v[i] = t.baseV[i]; t.n[i] = t.baseN[i]; }

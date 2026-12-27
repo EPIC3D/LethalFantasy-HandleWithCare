@@ -27,6 +27,46 @@ namespace LFPoke
 
     internal static class Patches
     {
+        /// <summary>Akipo wonders what you want (PokeRunner.Notice.cs): she looks at you, the way the twins do when you are close.</summary>
+        [HarmonyPatch(typeof(GiantessBehaviourStandIdle), nameof(GiantessBehaviourStandIdle.GetAttentionArea)), HarmonyPostfix]
+        private static void NoticeGaze(GiantessBehaviourStandIdle __instance, GiantessAI giantessAI, ref AttentionArea __result)
+        {
+            var g = giantessAI != null ? giantessAI.giantess : null;
+            if (PokeRunner.TinyLook(g, out var look) || PokeRunner.PalmLook(g, out look))
+            {   // small: at you, or at what amazes her
+                __result = AttentionArea.CreateDetailedAttentionArea(__instance, 65, look, AttentionArea.Area.CreateFaceAreaSoftFocus(), AttentionArea.Area.CreateEyeArea(g.scale * 0.5f), canFollowPlayer: false);
+                return;
+            }
+            if (!PokeRunner.Noticing(g) || (DialogueManager.Instance != null && DialogueManager.Instance.IsInProgress)) return;   // (while she talks the game steers her gaze)
+            __result = AttentionArea.CreateDetailedAttentionArea(__instance, 64, PlayerDriver.GetCameraPosition(), AttentionArea.Area.CreateFaceAreaSoftFocus(), AttentionArea.Area.CreateEyeArea(g.scale * 0.5f), canFollowPlayer: false);
+        }
+
+        /// <summary>
+        /// Akipo looks away from you (PokeRunner.Sulk.cs): her eyes go along, sideways and up. The game aims each eye at one point
+        /// on its own (cross-eyed when that is near) and drives "look up" and "look down" with the same weight, so up and down
+        /// cancel out. Here both eyes get the same angles instead: always parallel, whatever the distance.
+        /// </summary>
+        [HarmonyPatch(typeof(GiantessEye), "LateUpdate"), HarmonyPostfix]
+        private static void AvertEyes(GiantessEye __instance, float ___totalEyeWeight, Expression ___lookLeft, Expression ___lookRight, Expression ___lookUp, Expression ___lookDown)
+        {
+            if (!PokeRunner.EyesAway(__instance.giantess, out float k, out float right, out float up)) return;
+            try
+            {
+                var tf = __instance.transform;
+                Vector3 f = tf.forward, to = (__instance.giantess.attentionManager.attentionEyeTransform.position - tf.position).normalized;
+                float h = Vector3.SignedAngle(f, Vector3.ProjectOnPlane(to, tf.up), tf.up), v = Vector3.SignedAngle(f, Vector3.ProjectOnPlane(to, tf.right), tf.right);   // the game's own angles, to blend from
+                h = Mathf.Lerp(h, right, k);
+                float was = Mathf.InverseLerp(0f, __instance.verticalRange.x, v);
+                float all = Mathf.Max(___totalEyeWeight, PokeRunner.FoursEyesOn(__instance.giantess, out _, out _));   // (on all fours the game's own gaze rests)
+                float hw = __instance.horizontalExpressionWeight * all, vw = __instance.verticalExpressionWeight * all;
+                ___lookLeft.Set(Mathf.InverseLerp(0f, __instance.horizontalRange.x, h) * hw);
+                ___lookRight.Set(Mathf.InverseLerp(0f, __instance.horizontalRange.y, h) * hw);
+                ___lookUp.Set(Mathf.Lerp(was, Mathf.InverseLerp(0f, __instance.verticalRange.x, -up), k) * vw);
+                ___lookDown.Set(Mathf.Lerp(was, Mathf.InverseLerp(0f, __instance.verticalRange.y, -up), k) * vw);
+            }
+            catch (System.Exception e) { PokeRunner.EyesFailed(e); }
+        }
+
         /// <summary>
         /// Lobby: "E" is shared by the pickup (CallGiantess) and climbing (GrabFoot). While you aim at a
         /// grabbable spot on her foot/leg, the pickup steps aside so "E" climbs; aim elsewhere to be picked up.
@@ -107,6 +147,7 @@ namespace LFPoke
         [HarmonyPostfix, HarmonyPatch(typeof(GrabFoot), nameof(GrabFoot.CanMainInteract))]
         private static void TakeOverFirstGrab(GrabFoot __instance, PlayerDriver player, ref bool __result)
         {
+            if (PokeRunner.TinyInArms || PokeRunner.IsTiny(__instance.giantess)) { __result = false; return; }
             var setupL = SetupManager.Instance;
             if (setupL != null && setupL.isLobby && !PokeRunner.ClimbActive) { __result = false; return; }   // no perk: no climbing in the lobby
             if (!__result || !PokeRunner.LobbyClimbing || PokeRunner.ClimbBypass) return;
@@ -130,10 +171,17 @@ namespace LFPoke
         [HarmonyPostfix, HarmonyPatch(typeof(ArmatureCollider), nameof(ArmatureCollider.SetCapsuleProperties))]
         private static void KeepGrownStrength(ArmatureCollider __instance, Giantess giantess)
         {
-            if (!PokeRunner._destroyWhenGrown || !PokeRunner.IsGrown(giantess) || !PokeRunner.FootClimberPerk()) return;
+            if (!PokeRunner._destroyWhenGrown || !(PokeRunner.FgrBreaks(giantess) || PokeRunner.BlHard(giantess) || (PokeRunner.IsGrown(giantess) && (PokeRunner.FootClimberPerk() || PokeRunner.StoneGrows(giantess))))) return;
             __instance.movementCapsuleProps = new ArmatureCollider.CapsuleProperties(1f, 1f, 5f, 5f);
             __instance.stepCapsuleProps = new ArmatureCollider.CapsuleProperties(4f, 20f, 5f, 1f);
             __instance.stepLightCapsuleProps = new ArmatureCollider.CapsuleProperties(2f, 10f, 5f, 1f);
+        }
+
+        /// <summary>A broken house waits until nobody is at its spot (only house regrowth and the like ask this).</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(Giantess), nameof(Giantess.IsWithinStrikingRange))]
+        private static void RegrowNotInHer(Giantess __instance, Vector3 position, ref bool __result)
+        {
+            if (!__result && PokeRunner.RegrowBlocked(__instance, position)) __result = true;
         }
 
         [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.OnCustomAnimatorIK))]
@@ -146,9 +194,10 @@ namespace LFPoke
         }
 
         // ---- on all fours (PokeRunner.FoursPose): her behaviour logic waits, and its standing IK doesn't pull at her feet and hands
-        private static bool Fours(GiantessAI ai) => !(PokeRunner.FoursPosedG is null) && ai != null && ai.giantess == PokeRunner.FoursPosedG;
+        private static bool Fours(GiantessAI ai) => !(PokeRunner.FoursPosedG is null) && ai != null && ai.giantess == PokeRunner.FoursPosedG
+            || PokeRunner.TinyInArms && ai != null && ai.giantess == PokeRunner.TinyHeld;   // (or small, in your arms)
         [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.TransitionUpdate))]
-        private static bool FoursTransition(GiantessAI __instance) => !Fours(__instance);
+        private static bool FoursTransition(GiantessAI __instance) => !Fours(__instance) && !PokeRunner.NiHolds(__instance);
         [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.StateUpdate))]
         private static bool FoursState(GiantessAI __instance) => !Fours(__instance);
         [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.SendBehaviourMessage))]
@@ -205,6 +254,7 @@ namespace LFPoke
             if (float.IsNaN(__instance.scaleExponentialScale) || __instance.scaleExponentialScale <= 0f)
                 __instance.scaleExponentialScale = __instance.scale * 0.1f;
             var gr = __instance.growth;
+            if (gr != null && PokeRunner.StoneGrowBar(__instance, out float step, out float bar)) { __instance.scaleExponentialScale = step; gr.growthMaxCharge = bar; }
             if (gr != null && !(gr.growthMaxCharge > 0f)) gr.growthMaxCharge = 100f;
         }
 
@@ -282,6 +332,7 @@ namespace LFPoke
         private static bool LetClimbWin(CallGiantess __instance, PlayerDriver player, ref bool __result)
         {
             var gg = __instance.giantessAI != null ? __instance.giantessAI.giantess : null;
+            if (PokeRunner.TinyInArms || PokeRunner.IsTiny(gg)) { __result = false; return false; }   // small, or your arms are full of her
             if (PokeRunner.IsGrown(gg) || (gg != null && PokeRunner.Crawling.Contains(gg))) { __result = false; return false; }   // grown: pickup would break the lobby
             if (!PokeRunner.ClimbActive || PokeRunner.LetClimbWinPaused) return true;
             try
@@ -345,18 +396,63 @@ namespace LFPoke
             Plugin_Active.Map[g] = Time.frameCount;
         }
 
+        // ---- walking in the lobby (PokeRunner.Walk.cs): afterwards always back to her idle (or the next order), never a random pick; and her steps are harmless
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessAI), nameof(GiantessAI.TransitionUpdate))]
+        private static bool BackToIdleAfterWalk(GiantessAI __instance)
+        {
+            if (!(__instance.currentBehaviour is LobbyWalk w) || !w.IsDone(__instance) || __instance.nextBehaviourQueue.behaviour != null) return true;
+            if (w.TakeNext(__instance)) return false;
+            var idle = __instance.giantess.gtsBehIdleScript;
+            if (idle == null) return true;
+            w.BehaviourEnd(__instance);
+            __instance.previousBehaviour = w; __instance.nextMovementPath = null;
+            __instance.currentBehaviour = idle; idle.BehaviourStart(__instance);
+            return false;
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(GiantessBehaviourStandIdle), nameof(GiantessBehaviourStandIdle.GetSpineRotationOffset))]
+        private static void PressBend(Giantess giantess, ref UnityEngine.Quaternion __result) => PokeRunner.TagBend(giantess, ref __result);
+
+        [HarmonyPrefix, HarmonyPatch(typeof(CheckPlayerInMeshCollider), nameof(CheckPlayerInMeshCollider.Activate))]
+        private static bool WalkFootAbove(CheckPlayerInMeshCollider __instance) => __instance.armature == null || !PokeRunner.StepsHarmless(__instance.GetGiantess) || PokeRunner.TagChases(__instance.GetGiantess);   // (tag: the shadow of her foot, as in the missions)
+
+        [HarmonyPrefix, HarmonyPatch(typeof(CheckPlayerInMeshCollider), nameof(CheckPlayerInMeshCollider.ProcessGiantessStomp))]
+        private static bool WalkFootLands(CheckPlayerInMeshCollider __instance, ref bool __result)
+        {
+            if (__instance.armature == null || !PokeRunner.StepsHarmless(__instance.GetGiantess)) return true;
+            if (PokeRunner.TagChases(__instance.GetGiantess)) PokeRunner.Instance?.TagStep(__instance.GetGiantess, __instance.transform.position, __instance.hasPlayer);
+            __result = false; if (__instance.decalRenderer != null) __instance.decalRenderer.enabled = false;
+            return false;
+        }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(FootType), nameof(FootType.AttemptToSpawnCraftingItem))]
+        private static bool WalkFootRaised(FootType __instance) => !PokeRunner.StepsHarmless(__instance.GetComponentInParent<Giantess>());
+
+        // the pickup backwards (PokeRunner.PutDown.cs): how she was before, and where in the animation she takes hold of you
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessBehaviourGrabPlayer), nameof(GiantessBehaviourGrabPlayer.BehaviourStart))]
+        private static void AkipoGrabStart(GiantessAI giantessAI) { try { PokeRunner.Instance?.TinyOffNow(giantessAI.giantess); PokeRunner.NoteBeforeGrab(giantessAI.giantess); } catch (Exception e) { Plugin.Log.LogWarning("[PutDown] " + e.Message); } }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessBehaviourGrabPlayerBackground), nameof(GiantessBehaviourGrabPlayerBackground.BehaviourStart))]
+        private static void TwinGrabStart(GiantessAI giantessAI) { try { PokeRunner.NoteBeforeGrab(giantessAI.giantess); } catch (Exception e) { Plugin.Log.LogWarning("[PutDown] " + e.Message); } }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessBehaviourGrabPlayer), nameof(GiantessBehaviourGrabPlayer.OnMessageReceived))]
+        private static bool AkipoGrabs(GiantessAI giantessAI, string message) => message != "grab" || PokeRunner.NoteGrab(giantessAI.giantess, "GrabPlayer");
+
+        [HarmonyPrefix, HarmonyPatch(typeof(GiantessBehaviourGrabPlayerBackground), nameof(GiantessBehaviourGrabPlayerBackground.OnMessageReceived))]
+        private static bool TwinGrabs(GiantessBehaviourGrabPlayerBackground __instance, GiantessAI giantessAI, string message) => message != "grab" || PokeRunner.NoteGrab(giantessAI.giantess, __instance.introAnimation);
+
         [HarmonyPostfix, HarmonyPatch(typeof(GiantessBehaviourGrabPlayer), nameof(GiantessBehaviourGrabPlayer.BehaviourUpdate))]
         private static void AkipoHold(GiantessBehaviourGrabPlayer __instance, GiantessAI giantessAI)
         {
             Plugin_Active.HeldFrame = Time.frameCount;   // in her hand (any stage: picking up, menus, …)
-            if (__instance.state == GiantessBehaviourGrabPlayer.BehaviourState.LevelSelect) Mark(giantessAI.giantess, Pose.Hold);
+            if (__instance.state == GiantessBehaviourGrabPlayer.BehaviourState.LevelSelect && !PokeRunner.PuttingDown) Mark(giantessAI.giantess, Pose.Hold);
         }
 
         [HarmonyPostfix, HarmonyPatch(typeof(GiantessBehaviourGrabPlayerBackground), nameof(GiantessBehaviourGrabPlayerBackground.BehaviourUpdate))]
         private static void TwinsHold(GiantessBehaviourGrabPlayerBackground __instance, GiantessAI giantessAI)
         {
             Plugin_Active.HeldFrame = Time.frameCount;
-            if (__instance.state == GiantessBehaviourGrabPlayerBackground.BehaviourState.LevelSelect) Mark(giantessAI.giantess, Pose.Hold);
+            if (__instance.state == GiantessBehaviourGrabPlayerBackground.BehaviourState.LevelSelect && !PokeRunner.PuttingDown) Mark(giantessAI.giantess, Pose.Hold);
         }
     }
 

@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.11.0 – until midnight
+
+Tested against LethalFantasy beta 1.0.3.
+
+The biggest update so far. The village in the lobby turns out to be more than a backdrop, and
+Akipo turns out to have a life of her own in it.
+
+**New, if you look for it**
+
+- Lost? There is a rose-coloured orb near the notice board. It hints at what you have not found yet
+  and explains what you have. The notice board itself is worth a look, too.
+- Akipo asks before she does something for you. You have no voice, but you have a head.
+- She can be cross with you, and you can talk it over.
+- Point somewhere and call her. She may come, she may follow, and she may take you at your word.
+- The glowing stone likes to be rubbed. It matters which way.
+- Somebody left bottles behind, and notes about them. And barrels. Not everything mixes well.
+- Some things look different from down there. Others from up there.
+- Akipo remembers what she likes, gets tired, and doesn't always want to be alone at night.
+  The twins get tired as well.
+- On all fours, some places like to be stroked for longer.
+- On New Year's Eve, be in the lobby after dark.
+
+**Good to know**
+
+- **New file name:** the plugin is now `BepInEx\plugins\HandleWithCare\HandleWithCare.dll`. Keep your
+  `sounds` folder if you need it, then delete the old `LFPoke` folder; see the README. Your settings are kept.
+- Ducking down in front of Akipo no longer has a meaning of its own: hop, and she asks what you
+  would like. `[Ask] Enabled = false` brings the old way back.
+- In her hand, **E** puts you back on the ground.
+- `HopHelp` moved from `[LapYou]` to `[Lobby]` and is a number now (`0` = off). If you had switched
+  it off, please do so again.
+- Some of the new movements are based on Adobe Mixamo animations; see the notes in the README.
+- New settings for nearly all of it: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+**Fixes and polish**
+
+- Faces no longer get stuck after a reaction, and scenes that are cut short end properly.
+- Shorter hitches when you enter the lobby and touch somebody for the first time.
+- The help texts say what the mod really does.
+
 ## 0.10.0 – her turn
 
 Tested against LethalFantasy beta 1.0.3.

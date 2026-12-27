@@ -169,7 +169,7 @@ namespace LFPoke
             }
             catch { }
             AmuletGrowth(g);
-            Log.LogInfo($"[Amulet] {ch}: activated – shield {ratio:P0}{(ratio < 0.999f ? " -> filling" : " (already full)")}");
+            Found("pendant"); Log.LogInfo($"[Amulet] {ch}: activated – shield {ratio:P0}{(ratio < 0.999f ? " -> filling" : " (already full)")}");
         }
 
         /// <summary>Bouncing on her chest fills her pendant: it glows brighter with each landing (0..1).</summary>

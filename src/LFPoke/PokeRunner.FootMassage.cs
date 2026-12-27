@@ -134,7 +134,7 @@ namespace LFPoke
             beh.interruptTime = Time.time + 9999f;
             try
             {
-                Log.LogInfo("[Massage] she likes it: she holds her foot out");
+                Found("massage"); Log.LogInfo("[Massage] she likes it: she holds her foot out");
                 ex?.mouthOverride.SetBehaviour(ExpressionEnum.MouthSmile);
                 SayIdle(CharacterType.Akipo, InRole(RoleMoment.MassStart, MassStartLines));
                 me = PlayerDriver.LocalPlayer.controller.m_CharacterController;

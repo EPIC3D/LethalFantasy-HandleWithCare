@@ -72,7 +72,7 @@ namespace LFPoke
             if (!_talk.Value || g?.dialogue == null) return;
             if (!(warning ? GulpWarnTalk : GulpKillTalk).TryGetValue(g.dialogue.character, out var lines)) return;
             var other = lines[0].who;
-            if (!AllGiantesses().Any(x => x != null && x.dialogue != null && x.dialogue.character == other)) return;
+            if (!AllGiantesses().Any(x => x != null && x.dialogue != null && x.dialogue.character == other)) return; if (TdAsleep(other)) return;
             var dm = DialogueManager.Instance; if (dm == null) return;
             var l = lines[UnityEngine.Random.Range(0, lines.Length)];
             dm.AddDialgoue(new DialogueExpressionAndText(l.who, l.e, l.key));
@@ -86,7 +86,7 @@ namespace LFPoke
             if (!Banter.TryGetValue(g.dialogue.character, out var lines)) return;
             if (Time.time - _banterAt < _banterCooldown.Value || UnityEngine.Random.value > _banterChance.Value) return;
             var other = lines[0].who;
-            if (!AllGiantesses().Any(x => x != null && x.dialogue != null && x.dialogue.character == other)) return;
+            if (!AllGiantesses().Any(x => x != null && x.dialogue != null && x.dialogue.character == other)) return; if (TdAsleep(other)) return;
             var dm = DialogueManager.Instance;
             if (dm == null || (!_talkHidden.Value && !DialogueVisible(dm))) return;
             var l = lines[UnityEngine.Random.Range(0, lines.Length)];

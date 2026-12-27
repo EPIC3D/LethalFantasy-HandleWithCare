@@ -67,7 +67,7 @@ namespace LFPoke
                     {
                         _sleep = SleepPhase.Asleep; _sleepAt = Time.time;
                         SayIdle(CharacterType.Akipo, SleepLines);
-                        Log.LogInfo("[LapSleep] asleep");
+                        Found("doze"); Log.LogInfo("[LapSleep] asleep");
                     }
                     break;
                 case SleepPhase.Asleep:
@@ -76,7 +76,7 @@ namespace LFPoke
                         bool rested = !stir;
                         _sleep = SleepPhase.Waking; _sleepAt = Time.time;
                         SayIdle(CharacterType.Akipo, GreetLines(), queue: true);
-                        if (rested) SayIdle(CharacterType.Akipo, DreamLines, queue: true);
+                        if (rested) SayIdle(CharacterType.Akipo, InRole(RoleMoment.Wake, DreamLines), queue: true);
                         Log.LogInfo($"[LapSleep] awake ({(rested ? "rested" : "you stirred")})");
                     }
                     break;
@@ -103,7 +103,7 @@ namespace LFPoke
         /// <summary>Overlay: from half shut on it goes black (as in the game's own lap scene).</summary>
         private void DrawLapSleep()
         {
-            float a = Mathf.Clamp01((_sleepK - 0.5f) * 2f);
+            float a = Mathf.Clamp01((Mathf.Max(_sleepK, _bsK) - 0.5f) * 2f);
             if (a <= 0f) return;
             _black ??= MakeBlack();
             var c = GUI.color; GUI.color = new Color(1f, 1f, 1f, a);

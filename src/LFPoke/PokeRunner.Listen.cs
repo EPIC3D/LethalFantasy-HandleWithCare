@@ -29,7 +29,6 @@ namespace LFPoke
         private bool ListenHoverNow => _listenHoverG != null && ListenOpen(_listenHoverG) && Time.time - _listenHoverAt < 1.2f;   // only once her tummy has growled
         /// <summary>In Akipo's lap: after a few pokes / strokes on her belly; elsewhere once her tummy has growled.</summary>
         private bool ListenOpen(Giantess g) => g != _foursG && (InHerLap(g) ? _lapBellyTouches >= LapBellyAsks : _growlDone);   // (not on all fours: the camera is made for an upright belly)
-        private static bool ListenKey => Input.GetKey(KeyCode.L);
 
         private bool _listenLap;   // in Akipo's lap: the camera itself keeps this close to her skin, and follows it
         private const float LapCheek = 0.02f, LapEarTurn = 75f;   // (not quite sideways: more of her belly in view)
@@ -129,16 +128,16 @@ namespace LFPoke
             if (_listenCand != null && _listenG == null && Time.time - _listenStart >= ListenHoldTime && !Fidgeting(_listenCand))   // a fidget running: it finishes first
             {
                 _listenG = _listenCand; _listenCand = null; _listenOn = true; _listenSet = false; _listenNextGrowl = Time.time + 0.8f;
-                Log.LogInfo($"[Listen] ear on {_listenG.dialogue?.character}'s tummy");
+                Found("listen"); Log.LogInfo($"[Listen] ear on {_listenG.dialogue?.character}'s tummy");
             }
             ListenPromptOn = (ListenHoverNow && _listenW <= 0f && _listenCand == null) || _listenOn;
             ListenPromptStop = _listenOn; ListenFreeze = _listenOn || _listenW > 0f || _nestW > 0f;
             bool on = _listenG != null && _listenOn;
             _listenW = Mathf.MoveTowards(_listenW, on ? 1f : 0f, Time.deltaTime * (on ? 1f / 0.7f : 1f / 0.6f));
-            ListenArms(_listenW > 0f || _nestW > 0f);
-            ListenLook(); ListenNear(_listenG != null && _listenW > 0f && _listenLap);
+            ListenArms(_listenW > 0f || _nestW > 0f || _bsW > 0f);
+            ListenLook(); ListenNear(_listenG != null && _listenW > 0f && _listenLap || _hcOn && (_hcHugK > 0f || _hcKissK > 0f) || GpMini && _lpHugAt >= 0f);
             if (_listenLap && _listenG != null) LapEar();
-            if (!on && _listenW <= 0f) { if (!_nestHeartOn && !_bHeartOn) ListenHeartOff(); /* (the nest / the stuck-in-her-chest beat keeps its pace) */ _listenG = null; if (_listenLoop != null && _listenLoop.isPlaying) _listenLoop.Stop(); return; }
+            if (!on && _listenW <= 0f) { if (!_nestHeartOn && !_bHeartOn && !_nbOn) ListenHeartOff(); /* (the nest / the stuck-in-her-chest / the lying-on-her beat keeps its pace) */ _listenG = null; if (_listenLoop != null && _listenLoop.isPlaying) _listenLoop.Stop(); return; }
             var g = _listenG;
             if (g == null) return;
 
@@ -255,8 +254,8 @@ namespace LFPoke
             float beat = 60f / _hbBpm;
             _hbT += Time.deltaTime;
             float vol = Mathf.SmoothStep(0f, 1f, weight) * (0.7f + 0.1f * lvl);
-            if (!_hbDubNext && _hbT >= beat * 0.62f) { _hbT -= beat * 0.62f; _hbDubNext = true; _hbSrc.pitch = 0.9f; _hbSrc.PlayOneShot(_hbLub, vol); }
-            else if (_hbDubNext && _hbT >= beat * 0.38f) { _hbT -= beat * 0.38f; _hbDubNext = false; _hbSrc.pitch = 0.95f; if (_hbDub != _hbLub) _hbSrc.PlayOneShot(_hbDub, vol * 0.8f); }
+            if (!_hbDubNext && _hbT >= beat * 0.62f) { _hbT -= beat * 0.62f; _hbDubNext = true; _hbSrc.pitch = 0.9f; _hbSrc.PlayOneShot(_hbLub, vol); Sig("HeartLub", weight); }
+            else if (_hbDubNext && _hbT >= beat * 0.38f) { _hbT -= beat * 0.38f; _hbDubNext = false; _hbSrc.pitch = 0.95f; if (_hbDub != _hbLub) _hbSrc.PlayOneShot(_hbDub, vol * 0.8f); Sig("HeartDub", weight); }
         }
 
         // your own arms: hidden while you listen (the turned view would see them floating)

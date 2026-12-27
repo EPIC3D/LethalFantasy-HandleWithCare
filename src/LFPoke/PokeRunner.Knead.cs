@@ -145,7 +145,7 @@ namespace LFPoke
                 {
                     if (_swellMax < 0f) _swellMax = RollSwellMax();   // a new time: roll its max
                     _swell = Mathf.MoveTowards(_swell, 1f, Time.deltaTime / SwellSeconds);
-                    if (_swell >= 0.5f && !_akipoSwelled) { _akipoSwelled = true; Log.LogInfo("[Nest] Akipo's hug-nest open (swelled)"); }   // from now on (this lobby visit)
+                    if (_swell >= 0.5f && !_akipoSwelled) { _akipoSwelled = true; Found("swell"); Log.LogInfo("[Nest] Akipo's hug-nest open (swelled)"); }   // from now on (this lobby visit)
                 }
             }
             else _swellHeld = Mathf.Max(0f, _swellHeld - Time.deltaTime * 2f);
@@ -504,6 +504,7 @@ namespace LFPoke
         /// <summary>The foot-grab lines come from the game's climbing scene: only while you climb her.</summary>
         // The giantesses in this scene: looked up once when it is loaded (lobby or mission), not again and again.
         private static Giantess[] _allG = new Giantess[0];
+        private static Giantess[] _allButTiny;
         private static SetupManager _allGIn;
         private static float _allGRetryAt;
 
@@ -518,7 +519,9 @@ namespace LFPoke
                 _allG = FindObjectsOfType<Giantess>();
                 _allGRetryAt = Time.time + 2f;
             }
-            return _allG;
+            if (TinyG is null) { _allButTiny = null; return _allG; }
+            if (stale || _allButTiny == null) _allButTiny = System.Array.FindAll(_allG, x => x != null && !IsTiny(x));   // small: she is out of everything
+            return _allButTiny;
         }
 
         private static bool IsClimbing() { var pl = PlayerDriver.LocalPlayer; return pl != null && pl.footGrabbed; }
@@ -634,7 +637,7 @@ namespace LFPoke
                     if (n == "blinking left eyes") e.left = i;
                     else if (n == "blinking right eyes") e.right = i;
                     // her own blink, or her eyes closed (a petting smile…): no extra blinks then
-                    if (n.Contains("blink") || (n.StartsWith("eyes") && (n.Contains("happy") || n.Contains("clos") || n.Contains("sleep") || n.Contains("laugh") || n.Contains("smile") || n.Contains("relax"))))
+                    if (n.Contains("blink") || (n.StartsWith("eyes", System.StringComparison.Ordinal) && (n.Contains("happy") || n.Contains("clos") || n.Contains("sleep") || n.Contains("laugh") || n.Contains("smile") || n.Contains("relax"))))
                     {
                         busy.Add(i);
                         busyAt.Add(n.Contains("sleep") ? 60f : 8f);   // sleepy: Blue's resting look is a bit of it – only dozing off (far shut) counts

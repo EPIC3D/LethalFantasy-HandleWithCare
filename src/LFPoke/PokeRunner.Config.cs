@@ -59,7 +59,7 @@ namespace LFPoke
 
         private void BindConfig(ConfigFile Config)
         {
-            _enabled = Config.Bind("General", "Enabled", true, "Click the giantess' face in the lobby to tease her.");
+            _enabled = Config.Bind("General", "Enabled", true, "Touching her with the mouse in the lobby. (This does not switch off the rest of the mod: for that, remove the dll.)");
             _checkUI = Config.Bind("General", "IgnoreClicksOnUI", true, "Ignore clicks that land on a UI element (buttons, level list).");
             _reactionSeconds = Config.Bind("Mood", "ReactionSeconds", 1.4f, "How long a reaction face is held after a poke.");
             _thresholds = Config.Bind("Mood", "LevelThresholds", "0,3,6,10,15", "Poke count where each of the 5 levels starts (giggle, flustered, smug, serious, angry).");
@@ -76,12 +76,12 @@ namespace LFPoke
             _fondForget = Config.Bind("Chest", "FondForgetSeconds", 12f, "Seconds without a chest poke after which that count starts again from zero.");
             _jiggleForce = Config.Bind("Chest", "JiggleForce", 120f, "Physics push on a breast poke (game footsteps use 150-225). 0 = off.");
             _talk = Config.Bind("Talk", "Enabled", true, "Akipo answers with existing game lines (shown as dialogue; voiced if LFTTS is installed).");
-            _talkHidden = Config.Bind("Talk", "WhenUIHidden", true, "Also talk when the game UI (dialogue box) is hidden. Off by default: the text can't be seen then, only its start sound is heard.");
+            _talkHidden = Config.Bind("Talk", "WhenUIHidden", true, "Also talk when the game UI (dialogue box) is hidden. The text can't be seen then, only its start sound is heard.");
             _talkChance = Config.Bind("Talk", "Chance", 0.25f, "Chance to say a line on a poke when her mood level did not change (a level change always talks).");
             _talkCooldown = Config.Bind("Talk", "CooldownSeconds", 5f, "Minimum time between two lines.");
-            _pokeSound = Config.Bind("Sound", "FaceSound", "ItemNatureGrab", "Sound on a face poke: ItemNatureGrab (picking up regular food), empty = none, Boop (built-in), UIReject (anvil), a game SoundType name (e.g. ItemPaperGrab, UIAccept), or empty = none. Files in sounds/touch override it.");
+            _pokeSound = Config.Bind("Sound", "FaceSound", "ItemNatureGrab", "Sound on a face poke: ItemNatureGrab (picking up regular food), Boop (built-in), UIReject (anvil), a game SoundType name (e.g. ItemPaperGrab, UIAccept), or empty = none. Files in sounds/touch override it.");
             _patSound = Config.Bind("Sound", "HeadpatSound3", "PlayerStepGrass", "Sound on a headpat: PlayerStepGrass (soft grass rustle), Pat (built-in), a game SoundType name, or empty. Files in sounds/pat override it.");
-            _boobSound = Config.Bind("Sound", "BreastSound", "Cauldron", "Sound on a breast poke: Cauldron (the cauldron 'bloop', captured the first time you see a cauldron in a level and saved to sounds/boob), Boop, a game SoundType name, or empty = use TouchSound3.");
+            _boobSound = Config.Bind("Sound", "BreastSound", "Cauldron", "Sound on a breast poke: Cauldron (the cauldron 'bloop', captured the first time you see a cauldron in a level and saved to sounds/boob), Boop, a game SoundType name.");
             _footSound = Config.Bind("Sound", "FootSound", "ItemMeatGrap", "Sound on touching her legs/soles: ItemMeatGrap (picking up heavy food), a game SoundType name, Boop, or empty. Files in sounds/foot override it.");
             _shoeSound = Config.Bind("Sound", "ShoeSound", "PlayerStepWalkway", "Sound when you touch her shoe (the shoe blocks the tickle): PlayerStepWalkway (gravel path step), a game SoundType name, or empty.");
             _glassSound = Config.Bind("Sound", "GlassesSound", "ItemGlassGrab", "Sound when you poke her glasses (they protect her eyes): a game SoundType name or empty.");
@@ -96,7 +96,7 @@ namespace LFPoke
             _dropEnabled = Config.Bind("Drop", "Enabled", true, "When she is mad and you keep poking, she puts you down (reloads the lobby, like the pause menu's Lobby button).");
             _dropAfter = Config.Bind("Drop", "MadPokesBeforeDrop", 3, "Pokes while she is mad before she puts you down.");
             _dropMode = Config.Bind("Drop", "Mode", "Punish", "What happens when she has had enough: Punish = she puts you down (lobby), stomps angrily and the danger effect flashes; from the second time on she also shrinks you for a while. Classic = put down, and the game closes the second time.");
-            _shrinkSeconds = Config.Bind("Drop", "ShrinkSeconds", 60f, "Punish mode: how long you stay shrunk.");
+            _shrinkSeconds = Config.Bind("Drop", "ShrinkSeconds", 60f, "Punish mode: how long you stay shrunk (at least 60).");
             _gentleSpeed = Config.Bind("Headpat", "GentleStrokeSpeed", 0.2f, "Strokes slower than this (screen widths per second) are gentle: she gets shy and blushes.");
             _mouthZoom = Config.Bind("Face", "MouthZoom", true, "While you hold her mouth open, the view zooms in a little.");
             _hoverIcons = Config.Bind("Free", "CursorIcons", true, "Aiming at her: the game's pointing hand where you can poke, the open hand where you can stroke.");

@@ -8,13 +8,35 @@ namespace LFPoke
     /// </summary>
     public partial class PokeRunner
     {
-        private enum RoleMoment { PetStart, PetTalk, PetEnd, LapStart, LapTalk, HugStart, HugTalk, MassStart, MassTalk }
+        private enum RoleMoment { PetStart, PetTalk, PetEnd, LapStart, LapTalk, HugStart, HugTalk, MassStart, MassTalk, PalmHold, KissAfter, Wake }
 
         private static (string, DialogueExpression)[] RoleLines(RoleMoment at)
         {
             SettingsPref.AffectionTitle title;
             try { title = SettingsPref.GetAffectionTitlePref(CharacterType.Akipo); } catch { return null; }
             const string E = "AKIPO_DIALOGUE_EVENT_";
+            if (at >= RoleMoment.PalmHold)
+            {   // in or on somebody's hands, after a kiss, waking up
+                (string, DialogueExpression) M(int n, DialogueExpression e) => ("AKIPO_DIALOGUE_FOOTGRAB_HOLD_REALLYLONG_MOM_" + n, e);
+                switch (title)
+                {
+                    case SettingsPref.AffectionTitle.Mommy:
+                        if (at == RoleMoment.PalmHold) return new[] { M(1, DialogueExpression.Glowing), M(2, DialogueExpression.Glowing), M(3, DialogueExpression.Glowing), M(5, DialogueExpression.Smile) };   // I'm here for you / Awww, little one is so comfortable / There there, Mommy's got you / keep spending time with Mommy
+                        if (at == RoleMoment.KissAfter) return new[] { M(7, DialogueExpression.Glowing), M(3, DialogueExpression.Glowing) };       // You're so cute! I love you too
+                        return new[] { (E + "LAP_WAKEUP_ASLEEP_F_3M", DialogueExpression.Smile) };                                                // it's not polite to fall asleep when your mother is talking, you know?
+                    case SettingsPref.AffectionTitle.Caretaker:
+                        if (at == RoleMoment.PalmHold || at == RoleMoment.KissAfter) return new[] { (E + "LAP_INTRO_CARETAKER_5", DialogueExpression.Glowing), (E + "LAP_INTRO_CARETAKER_6", DialogueExpression.Glowing) };   // being able to care for someone like this…
+                        return null;
+                    case SettingsPref.AffectionTitle.Goddess:
+                        if (at == RoleMoment.PalmHold || at == RoleMoment.KissAfter) return new[] { (E + "LAP_INTRO_GODDESS_5", DialogueExpression.Glowing), (E + "LAP_INTRO_GODDESS_6", DialogueExpression.Glowing) };       // It makes me feel warm inside… / someone would devote themselves to me like this
+                        return null;
+                    case SettingsPref.AffectionTitle.Maiden:
+                        if (at == RoleMoment.PalmHold) return new[] { (E + "LAP_INTRO_MAIDEN_7", DialogueExpression.Glowing) };                    // To have someone fully trust me…
+                        if (at == RoleMoment.Wake) return new[] { (E + "LAP_WAKEUP_ASLEEP_F_4E", DialogueExpression.Smile) };                     // it's not polite to fall asleep when a girl is talking, you know?
+                        return null;
+                }
+                return null;
+            }
             (string, DialogueExpression) L(string key, DialogueExpression e) => (E + key, e);
             switch (title)
             {

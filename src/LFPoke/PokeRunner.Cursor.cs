@@ -403,7 +403,7 @@ namespace LFPoke
             OverlayBegin();   // the full-screen overlays: under the dialogue box when possible
             try
             {
-                DrawBreathFog();
+                BigWetDries(); DrawKissMarks(); DrawBreathFog();
                 DrawKissFog(); DrawKissCorner(); DrawBounceStuck();
                 DrawSqueeze(); DrawShieldFill(); DrawUnderSkirt();
                 DrawSlime();
@@ -508,7 +508,7 @@ namespace LFPoke
 
         // While you touch a Twin who holds you, her idle fidget waits (it would break a headpat).
         private readonly Dictionary<Giantess, float> _busyUntil = new Dictionary<Giantess, float>();
-        private void MarkBusy(Giantess g) { if (g != null) { _busyUntil[g] = Time.time + 15f; _chatStop.Add(g); } }   // her fidget waits a good while after you stop; the Twins' chatter ends
+        private void MarkBusy(Giantess g) { if (g != null) { _busyUntil[g] = Time.time + 15f; _chatStop.Add(g); TdTouched(g); } }   // her fidget waits a good while after you stop; the Twins' chatter ends
 
         private void HoldTwinsStill()
         {
@@ -586,7 +586,8 @@ namespace LFPoke
                     m.annoyance = Mathf.Max(_levelAt[CalmFloorLevel(m, now)], m.annoyance - 0.4f / ShortFuse(m) * _calmPerSecond.Value * (1f + _affPatience.Value * PatienceAffection(g.dialogue != null ? g.dialogue.character : CharacterType.None, m.affection)) * Time.deltaTime);
             }
 
-            if (Input.GetKeyDown(KeyCode.F8)) _moodPanel = !_moodPanel;
+            if (Input.GetKeyDown(KeyCode.F8)) { _moodPanel = !_moodPanel; Found("mood"); }
+            Safe("orb", _dOrb ??= UpdateOrb);
             if (_debug.Value && Input.GetKeyDown(KeyCode.F9)) DumpAllClips();
             // Debug: dump the player's arms once free in the lobby, and once while held (no key: F11 belongs to another mod).
             if (_debug.Value && PlayerDriver.LocalPlayer != null && SetupManager.Instance != null && SetupManager.Instance.isLobby && !SceneLoader.InSceneTransition)
@@ -596,14 +597,16 @@ namespace LFPoke
                 if (heldNow && !_armsDumpedHeld) { _armsDumpedHeld = true; Log.LogInfo("[Arms] --- held ---"); DumpPlayerArms(); }
             }
             if (_debug.Value && Input.GetKeyDown(KeyCode.F10)) LogDestructibles();
+            if (_debug.Value && InLobbyNow) Safe("triptest", _dTripTest ??= TripTest);
             MarkFreeRoam();
             if (ClimbActive) HandleFootKey();
+            UpdatePutDownKey(); Safe("menuprompt", _dMenuPrompt ??= MenuPrompt); UpdateWalkKey(); Safe("regrow", _dRegrow ??= UpdateRegrow); Safe("tiny", _dTiny ??= UpdateTiny); Safe("stonegrow", _dStoneGrow ??= UpdateStoneGrow); Safe("palm", _dPalm ??= UpdatePalm); Safe("house", _dHouse ??= UpdateHouse); Safe("prewarm", _dPrewarm ??= PrewarmTick); Safe("cups", _dCups ??= UpdateCups); Safe("twindoze", _dTwinDoze ??= TwinDozeTick); Safe("newyear", _dNewYear ??= UpdateNewYear);
             WatchTwinsLostYou();
             UpdateHoldIdle();
             if (_punishBy != CharacterType.None && !_punishing && Time.realtimeSinceStartup > _punishAfter) TryStartPunish();
             if (BaseScale.Count > 0) WatchRelease();
             if (LobbyClimbing && _pickupKey.Value != KeyCode.None && Input.GetKeyDown(_pickupKey.Value)) PickupNearest();
-            if (Input.GetMouseButtonDown(0) && HoverIcon == InteractableType.Interact) IconPoke();
+            if (Input.GetMouseButtonDown(0) && !MemoryManager.IsActive && HoverIcon == InteractableType.Interact) IconPoke();
             UpdateStroke();
             UpdateListen();
             UpdateChargePoke();
@@ -612,7 +615,7 @@ namespace LFPoke
             long tH = Perf.Now(); UpdateHoverIcon(); Perf.Add("hover", tH);
             AnimateIcon();
             bool lDown = Input.GetMouseButtonDown(0), rDown = Input.GetMouseButtonDown(1);
-            if (!_enabled.Value || _dropping || (!lDown && !rDown)) return;
+            if (!_enabled.Value || _dropping || (!lDown && !rDown) || MemoryManager.IsActive) return;
             if (lDown && rDown) rDown = false;
             // The second button while the first is held: that starts a massage of what you already hold, not a new touch.
             if ((lDown && Input.GetMouseButton(1)) || (rDown && Input.GetMouseButton(0))) return;
@@ -691,8 +694,7 @@ namespace LFPoke
             if (bestHit.part == BodyPart.Foot && ((WearsShoes(best) && (!OpenTopped(best) || bestHit.normal.y < -0.2f)) || IsFootwear(best, bestHit.renderer)))
             {
                 if (_debug.Value) Log.LogInfo($"[Hit] foot covered ({ShoeName(best)}, mesh {bestHit.renderer}) -> no tickle");
-                if (freeRoam) CountFootPoke(best);
-                if (ShoeClick(best, bestHit.point)) return;   // her shoes charge with magic and vanish
+                if (ShoeClick(best, bestHit.point)) return;   // her shoes charge with magic and vanish (a click on a shoe is no foot poke: she doesn't feel it, so she doesn't crouch down for it)
                 if (!(_checkUI.Value && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()))
                 {
                     PlayGameSound(_shoeSound.Value);

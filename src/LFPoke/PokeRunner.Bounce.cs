@@ -34,7 +34,7 @@ namespace LFPoke
             _bTalkAt = Time.time;
             SayIdle(CharacterType.RedTwin, set);
         }
-        private const float BounceKeep = 0.6f;        // each after-bounce keeps this share of the speed
+        private bool _bStop;                          // you crouched in the air: the next landing is the last one
 
         private void UpdateBounce()
         {
@@ -47,7 +47,7 @@ namespace LFPoke
             try { jumpKey = KiriInputManager.Instance != null && KiriInputManager.Instance.GetKeyDown(KiriKey.Jump); } catch { jumpKey = Input.GetKeyDown(KeyCode.Space); }
             if (jumpKey) _bJumpPressedAt = Time.time;
             if (_kiss != KissPhase.None || _nestOn || _eating) { if (_bArc) BounceOff(); return; }   // her lips / the nest / her mouth have you: no bouncing
-            if (_bArc) { try { BounceArc(pl); } catch (System.Exception e) { Log.LogWarning("[Bounce] " + e); BounceOff(); } return; }   // (never left frozen with the controller off)
+            if (_bArc) { _bHitV = 0f; try { BounceArc(pl); if (_bHitV > 0f) Sig(_bArc && !_bStuckOn ? "Bounce" : "BounceLand", _bHitV / Mathf.Sqrt(2f * _bG * BounceJumpHeights * _bH)); } catch (System.Exception e) { Log.LogWarning("[Bounce] " + e); BounceOff(); } return; }   // (never left frozen with the controller off)
             bool jump = false;
             try { jump = KiriInputManager.Instance != null && KiriInputManager.Instance.GetKeyDown(KiriKey.Jump); } catch { jump = Input.GetKeyDown(KeyCode.Space); }
             if (!jump || !InLobbyNow || _dropping) return;
@@ -57,7 +57,7 @@ namespace LFPoke
                     Log.LogInfo($"[Bounce] jump, not on her breast: under you {dh.collider.name} (giantess {GiantessOfCollider(dh.collider)?.dialogue?.character})");
                 return;
             }
-            Log.LogInfo($"[Bounce] jump off {g.dialogue.character}'s {(left ? "left" : "right")} breast");
+            Found("bounce"); Log.LogInfo($"[Bounce] jump off {g.dialogue.character}'s {(left ? "left" : "right")} breast");
             _bounceG = g; _bounceLeft = left;
             float h = PlayerHeight(pl);
             _bH = h; _bG = 12f * h;
@@ -84,6 +84,7 @@ namespace LFPoke
 
         private float _bPunishFrom, _bPunishDur = 20f; private const float BouncePunishMax = 60f;   // squirming makes her time-out longer
         private readonly float[] _bSpam = new float[6]; private int _bSpamI;   // 6 presses within 2 s = spamming
+        private float _bHitV;   // how fast you came down on something this frame
         private bool _bPunish, _bCrush; private float _bSquirmSaidAt = -99f; private int _bSquirmN;
         /// <summary>Told twice to stop and you still squirm: she squeezes – your shield pops, then the crunch (as when she eats you), back to the lobby.</summary>
         private bool _bFinal;   // her shield squeeze happened: one more move and it's the end
@@ -94,7 +95,7 @@ namespace LFPoke
             for (int i = 0; i < 3; i++)
             {
                 try { g.sfxManager?.growthStartAudioSource?.PlayAudioOneshot(); } catch { }
-                BounceBloop(1.5f + i); StartCamJolt(0.8f + 0.5f * i);
+                BounceBloop(1.5f + i); if (_bCrush) Sig("Press", (i + 1) / 3f); StartCamJolt(0.8f + 0.5f * i);
                 yield return new WaitForSeconds(0.7f);
             }
         }
@@ -102,14 +103,14 @@ namespace LFPoke
         /// After that, a single move: squeezed twice, squish… squish, back to the lobby.</summary>
         private System.Collections.IEnumerator BounceCrush(Giantess g)
         {
-            _bCrush = true;
+            _bCrush = true; SigBegin(_bFinal ? "CrushKill" : "CrushWarn");
             try { g.expressionManager.eyeOverride.SetEvent("mad eyes"); g.expressionManager.mouthOverride.SetEvent("mad mouth"); } catch { }
             if (!_bFinal)
             {
                 Log.LogInfo("[Fond] RedTwin: you hammered away – her squeeze pops your shield (final warning)");
                 yield return BouncePress(g);
                 try { PlayerDriver.LocalPlayer?.BreakShield(); } catch { }
-                StartCamJolt(2f);
+                StartCamJolt(2f); SigEnd("CrushWarn");
                 yield return new WaitForSeconds(2f);   // a pause…
                 try { var dm = DialogueManager.Instance; dm?.InterruptCurrentDialogue(); dm?.AddDialgoue(new DialogueExpressionAndText(CharacterType.RedTwin, DialogueExpression.Angry, "REDTWIN_DIALOGUE_STATUE_WARNING_FIRST_2_2")); } catch { }   // Don't let it happen again or I will crush you
                 _bFinal = true; _bPunishFrom = Time.time; _bPunishDur = BouncePunishSeconds;
@@ -124,7 +125,7 @@ namespace LFPoke
                 StartCamJolt(3.5f, true);
                 yield return new WaitForSeconds(0.5f);
             }
-            _blackout = 1f;   // (the old dark takes over from ours: it stays through the reload)
+            _blackout = 1f; SigEnd("CrushKill");   // (the old dark takes over from ours: it stays through the reload)
             yield return SqueezeToLobby(0.3f, 0.3f);
         }
         private static readonly (string key, DialogueExpression e)[] BounceSquirmRed = {
@@ -186,10 +187,6 @@ namespace LFPoke
             if (_bRude == _bTrapAt - 2) { try { if (_talk.Value) DialogueManager.Instance?.InterruptCurrentDialogue(); } catch { } SayIdle(CharacterType.RedTwin, new[] { ("REDTWIN_DIALOGUE_EXPLOSION_WARNING_FIRST_2_2", DialogueExpression.Angry) }, true); }   // Do it again, and see what happens
             Log.LogInfo($"[Fond] RedTwin minds your bouncing: {_bRude}/{_bTrapAt} (level {lvl})");
         }   // landings on her while she isn't fond of you (this bounce run)
-        /// <summary>Something nice is built up between you (her face welcomes your hand – goodwill / warmth) and she isn't annoyed.</summary>
-        /// <summary>Mad (the top levels): now she acts.</summary>
-        private bool FedUp(Giantess g) => g != null && _moods.TryGetValue(g, out var m) && LevelOf(m.annoyance) >= FedUpLevel;
-        private const int FedUpLevel = 3;
         // Like her thighs (CrotchSqueeze): the first time a sharp warning (mad face, a jolt, her warning line, straight to level 3);
         // keep on past a short grace and she acts. A warning is forgotten after 90 s of good behaviour.
         private readonly System.Collections.Generic.Dictionary<Giantess, (int n, float at)> _rude = new System.Collections.Generic.Dictionary<Giantess, (int, float)>();
@@ -256,6 +253,7 @@ namespace LFPoke
 
         private void BounceStart(PlayerDriver pl, float vUp)
         {
+            _bStop = false;
             if (!_bArc) _bRude = 0;
             _bOffOn = BounceChestMid(_bounceG, out var m0); if (_bOffOn) { _bOff = pl.transform.position - m0; _bOff.y = 0f; }
             _bArc = true; _bArcAt = Time.time; _bVel = Vector3.up * vUp;
@@ -302,6 +300,7 @@ namespace LFPoke
                 }
                 return;
             }
+            if (BounceCrouch()) _bStop = true;   // (a tap is enough)
             Vector3 p = pl.transform.position;
             _bVel.y -= _bG * dt;
             Vector3 next = p + _bVel * dt;
@@ -316,10 +315,17 @@ namespace LFPoke
                 if (chestHit || BounceGround(pl, p + Vector3.up * probe, probe + (p.y - next.y) + 0.01f, out hit))
                 {
                     pl.transform.position = hit.point;
-                    float fall = -_bVel.y;
+                    float fall = -_bVel.y; _bHitV = fall;
                     if (OnRedBreast(pl, hit.point + Vector3.up * 0.01f, out var g, out bool left, out _))
                     {
                         _bounceG = g; _bounceLeft = left;
+                        if (_bStop)   // you stop: she catches you softly, and doesn't hold this landing against you
+                        {
+                            BounceBloop(0.8f);
+                            Log.LogInfo("[Bounce] crouched: stopped");
+                            BounceOff();
+                            return;
+                        }
                         if (!Fond(g))   // nothing nice built up between you: she lets you bounce a little, frowning… then catches you
                         {
                             _bRude++;
@@ -337,9 +343,8 @@ namespace LFPoke
                         // a trampoline: each bounce higher (she gives more and more), up to the top – then dying down
                         float top = Mathf.Sqrt(2f * _bG * BounceJumpHeights * _bH);
                         float up;
-                        if (!_bPeaked && BounceCrouch()) up = fall * BounceKeep;   // (crouching on the way up too)
-                        else if (!_bPeaked) { up = fall * Mathf.Sqrt(BounceGrow); if (up >= top) { up = top; _bPeaked = true; if (_bRude == 0) BounceTalk(BouncePeakRed); BounceSpring(1f); } }   // the top: the jump pad's sound, once
-                        else up = BounceCrouch() ? fall * BounceKeep : top;   // at the top it goes on forever – crouch (Ctrl) to soften it and stop
+                        if (!_bPeaked) { up = fall * Mathf.Sqrt(BounceGrow); if (up >= top) { up = top; _bPeaked = true; if (_bRude == 0) BounceTalk(BouncePeakRed); BounceSpring(1f); } }   // the top: the jump pad's sound, once
+                        else up = top;   // at the top it goes on forever – crouch (Ctrl) to stop
                         // like her pendant's magic: a stage at the 12th bounce, then again after 12+ more bounces and 15+ s (3 in all; she shrinks back later)
                         if (_bRude == 0 && _bPeaked && Time.time - _bStuckEnd > 40f && !BounceGrowing(g) && Random.value < 0.2f) { BounceStuckStart(g); return; }   // in between them!
                         if (_bRude == 0) { _bLandings++; } if (_bRude == 0 && _bLandings - _bGrewLanding >= BounceGrowBounces && Time.time - _bGrewAt > BounceGrowGap && !BounceStuck && !(_amuletGrow.TryGetValue(g, out var ag) && ag.stage >= 3 && ag.shrinkT < 0f)) { _bGrewAt = Time.time; _bGrewLanding = _bLandings; AmuletBounceFire(g); }
@@ -373,7 +378,7 @@ namespace LFPoke
         }
 
         // ---- her breasts grow a little with each growth spurt from bouncing (like Akipo's swell): 8% a stage
-        private Transform _rsL, _rsR; private Vector3 _rsL0, _rsR0, _rsLp, _rsRp; private bool _rsApplied; private float _rsNow; private Giantess _rsG;
+        private Transform _rsL, _rsR; private Vector3 _rsL0, _rsR0, _rsLp, _rsRp; private bool _rsApplied; private float _rsNow;
         private void ApplyRedSwell()
         {
             _rsApplied = false;
@@ -470,7 +475,7 @@ namespace LFPoke
             try { dm.InterruptCurrentDialogue(); dm.AddDialgoue(new DialogueExpressionAndText(l.Item1, l.Item2, l.Item3)); } catch { }   // (not queued behind something else: it'd come too late, or not at all)
             Log.LogInfo($"[Bounce] where are you: {l.Item3}");
         }
-        private const float BounceStuckSeconds = 10f, BounceStuckHush = 0.9f;   // dark and still a moment first; then her heart
+        private const float BounceStuckHush = 0.9f;   // dark and still a moment first; then her heart
         private bool _bHeartOn; private float _bDarkLogAt;
         private static bool _muffled; private static int _muffledFrame = -99;
         /// <summary>Inside her (stuck / nest / mouth). Only counts while refreshed every frame: if our update stops, it ends by itself.</summary>
@@ -524,7 +529,7 @@ namespace LFPoke
             PlayTouch(BoobKey, _boobSound.Value);
             try { g.sfxManager?.growthStartAudioSource?.PlayAudioOneshot(); } catch { }   // the stretching sound, as when you sink into the nest
             BouncePush(g, true, 15f); BouncePush(g, false, 15f);
-            Log.LogInfo("[Bounce] stuck in between them");
+            Found("stuck"); Log.LogInfo("[Bounce] stuck in between them");
         }
 
         /// <summary>Stuck: her breasts close in from both lower corners, the view goes dark at once.</summary>
@@ -569,7 +574,7 @@ namespace LFPoke
         private void BounceBloop(float power)
         {
             if (Time.time < _bounceNextAt || _bounceG == null) return;
-            _bounceNextAt = Time.time + 0.15f;
+            _bounceNextAt = Time.time + 0.15f; if (_bStuckOn && !_bCrush) Sig("Wriggle", power / 2f);
             PlayTouch(BoobKey, _boobSound.Value);
             var cam = Camera.main;
             if (cam == null) return;
@@ -595,6 +600,7 @@ namespace LFPoke
 
         private void BounceOff()
         {
+            _bStop = false;
             if (_bHeartOn) { _bHeartOn = false; if (_listenW <= 0f && !_nestHeartOn) ListenHeartOff(); }
             _bPunish = false; _bCrush = false; _bFinal = false; if (_bStuckOn) { _bStuckOn = false; StuckInside = false; StuckLookLock(false); _bStuckEnd = Time.time; }   // (never left in the dark)
             if (!_bArc) return;

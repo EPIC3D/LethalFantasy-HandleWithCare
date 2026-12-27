@@ -40,7 +40,7 @@ namespace LFPoke
                 }
                 _petNear = best < 0.16f * u;
             }
-            _petNear |= _fhNear;   // (on all fours: her left hand)
+            _petNear |= _fhNear || _bcNear && _bsOn || _ipRub;   // (on all fours: her left hand)
             if (_petAudio == null || !_petAudio.isPlaying) return;
             _petAudio.volume = Mathf.MoveTowards(_petAudio.volume, _petNear ? 1f : 0f, Time.deltaTime * 7f);   // gone in ~0.15 s
             if (_petAudio.volume <= 0f) _petAudio.Stop();
@@ -77,6 +77,7 @@ namespace LFPoke
 
         private void PetRustle(float volume, float body)
         {
+            if (_petNear) Sig("Stroke", volume * (1f - 0.5f * _sleepK));   // (also with the sound turned off)
             float vol = Mathf.Clamp(_petSoundVol.Value, 0f, 3f) * volume * (1f - 0.5f * _sleepK);
             string name = (_petSoundName.Value ?? "").Trim();
             if (vol <= 0f || name.Length == 0 || AudioManager.Instance == null) return;

@@ -14,9 +14,8 @@ namespace LFPoke
         private Giantess _kissG;
         private float _kissK, _kissAt, _kissFullAt = -1f, _kissFogUntil;
         private Vector3 _kissFrom;
-        private bool _kissShapeOn, _kissChu, _kissWasNear;
-        private int _kissPasses; private float _kissPassAt, _kissAwayAt = -1f;
-        private const int KissPasses = 3; private const float KissPassWindow = 4f;
+        private bool _kissShapeOn, _kissChu;
+        private int _kissPasses; private float _kissAwayAt = -1f;
         private float _kissOnLips, _kissLipsLogAt; private Vector2 _kissMouse;
         private const float KissLipsTime = 2.5f;   // caressing her lips this long (moving on them) – then she opens up
         private float _kissWide = 0.3f;   // lips just part (wide only for the "Aah~" as she lets go)
@@ -37,21 +36,6 @@ namespace LFPoke
         internal static bool KissQuiet;
         private static bool _kissSaying;
 
-        /// <summary>How far into her mouth the hand goes (fraction of mouth → head bone), or -1: not at all.</summary>
-        private float KissHandDepth(Giantess g)
-        {
-            if (g == null || g != _kissG) return -1f;
-            if (_kiss == KissPhase.Open) return 0.05f + 0.45f * Mathf.SmoothStep(0f, 1f, _kissK);   // slides in as she opens
-            if (_kiss == KissPhase.Trap) return 0.5f;
-            return -1f;
-        }
-
-        private static readonly System.Collections.Generic.Dictionary<CharacterType, Lines.Line[]> KissTrapLines = new System.Collections.Generic.Dictionary<CharacterType, Lines.Line[]>
-        {
-            { CharacterType.Akipo, new[] { RL("AKIPO_DIALOGUE_CRUCIBLE_GRAB_15", DialogueExpression.Smug) } },
-            { CharacterType.RedTwin, new[] { RL("REDTWIN_DIALOGUE_HOUSE_ARRIVE_REPEAT_4_3", DialogueExpression.Smug) } },
-            { CharacterType.BlueTwin, new[] { RL("BLUETWIN_DIALOGUE_IDLE_CRUCIBLE_HINT_3_1", DialogueExpression.Smug) } },
-        };
         private static readonly System.Collections.Generic.Dictionary<CharacterType, Lines.Line[]> KissAfterLines = new System.Collections.Generic.Dictionary<CharacterType, Lines.Line[]>
         {
             { CharacterType.Akipo, new[] { RL("AKIPO_DIALOGUE_GROW_END_46_1", DialogueExpression.Glowing), RL("AKIPO_DIALOGUE_CRUCIBLE_EAT_4", DialogueExpression.Laugh) } },
@@ -261,7 +245,7 @@ namespace LFPoke
             if (_breathOn.Value) PlayOptional(BreathKey);
             // (no line now: her face does the talking)
             KissBubble(g, 0);
-            Log.LogInfo($"[Kiss] {g.dialogue?.character}: got your hand");
+            Found("lips"); Log.LogInfo($"[Kiss] {g.dialogue?.character}: got your hand");
         }
 
         private void EndKissTrap(Giantess g, bool said)
@@ -344,22 +328,6 @@ namespace LFPoke
             Log.LogInfo($"[Kiss] view {d.magnitude:0.00} from her lips; in between: {(hits.Length == 0 ? "nothing" : sb.ToString())}");
         }
 
-        private bool KissTongue(Giantess g, Camera cam, out Vector3 p, out Vector3 n)
-        {
-            p = n = Vector3.zero;
-            float depth = KissHandDepth(g);
-            var hd = g?.animator != null ? g.animator.GetBoneTransform(HumanBodyBones.Head) : null;
-            if (depth < 0f || hd == null || cam == null || !KissLip(g, out var mth)) return false;
-            Vector3 up = hd.up;   // her head's up
-            float size = Vector3.Distance(hd.position, mth);
-            Vector3 into = Vector3.ProjectOnPlane(mth - cam.transform.position, up);
-            if (into.sqrMagnitude < 1e-8f) into = -Vector3.ProjectOnPlane(cam.transform.forward, up);
-            into.Normalize();
-            p = mth + into * size * 0.6f * depth - up * size * 0.05f * depth;   // deeper and a touch lower: on her tongue
-            n = up;
-            return true;
-        }
-
         /// <summary>Slurped in like a noodle: the pull starts slow, then speeds up, until your view is right at her
         /// lips; held there a moment, till she lets go.</summary>
         private const float KissPullShare = 0.5f;   // you're pulled only half the way to her lips (all of it went into her face)
@@ -424,25 +392,6 @@ namespace LFPoke
         private Giantess _kissHeadG;
 
         private float _kissSitW; private Vector3 _kissPin;
-        private void KissSitUp(Giantess g, Animator an, Transform head)
-        {
-            // already while her lips open – and you're held where you stand meanwhile (her breasts move out from under you)
-            bool on = _kiss == KissPhase.Open || _kiss == KissPhase.Trap;
-            var pl = PlayerDriver.LocalPlayer;
-            if (on && _kissSitW <= 0f && pl != null) _kissPin = pl.transform.position;
-            _kissSitW = Mathf.MoveTowards(_kissSitW, on ? 1f : 0f, Time.deltaTime / 1.2f);
-            if (_kissSitW <= 0f) return;
-            if (_kiss == KissPhase.Open && pl != null) { pl.Warp(_kissPin); ZeroFall(pl); }
-            var spine = an.GetBoneTransform(HumanBodyBones.Spine);
-            if (spine == null) return;
-            Vector3 cur = head.position - spine.position;
-            Vector3 want = Vector3.up - g.transform.forward * 0.15f;   // upright, a touch back (like Red)
-            Quaternion q = Quaternion.FromToRotation(cur, want);
-            q.ToAngleAxis(out float ang, out var ax);
-            if (ang > 180f) ang -= 360f;
-            ang = Mathf.Clamp(ang, -35f, 35f) * Mathf.SmoothStep(0f, 1f, _kissSitW);
-            spine.rotation = Quaternion.AngleAxis(ang, ax) * spine.rotation;
-        }
 
         /// <summary>Sucked in to the shoulder: your view tips to the side as your arm goes in (the comic's last panels).</summary>
         private float _kissViewW, _kissYaw;

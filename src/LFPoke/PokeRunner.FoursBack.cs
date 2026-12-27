@@ -28,6 +28,7 @@ namespace LFPoke
             var g = _foursG;
             if (g == null || g.animator == null || !FoursPosed) { _fbW = _fbSink = _fbTime = _fsW = 0f; _fbLegUntil = -99f; return; }
             bool on = FoursBackRub(g);
+            FoursGrow(g, on);
             FoursBackLeg(g, on);
             float before = _fbW;
             _fbW = Mathf.MoveTowards(_fbW, on ? 1f : 0f, Time.deltaTime / (on ? FbIn : FoursStill(g) ? FbOut : 1f));   // (getting up: straight again soon)

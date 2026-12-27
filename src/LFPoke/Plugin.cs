@@ -17,7 +17,7 @@ namespace LFPoke
     /// Lobby fun: while a giantess holds the player in the lobby (level select) and follows the mouse,
     /// clicking her face makes her react, getting more annoyed with every poke (Warcraft 2 style).
     /// </summary>
-    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.10.0")]
+    [BepInPlugin("com.epicopy.lfpoke", "Handle With Care", "0.11.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -35,10 +35,10 @@ namespace LFPoke
             go.hideFlags = HideFlags.HideAndDontSave;
             go.AddComponent<PokeRunner>();
             var harmony = new Harmony("com.epicopy.lfpoke");
-            harmony.PatchAll(typeof(Patches));
-            harmony.PatchAll(typeof(KissQuietPatch));
             LobbyBodyGrab.Bind(Config);
-            harmony.PatchAll(typeof(LobbyBodyGrab));
+            foreach (var t in new[] { typeof(Patches), typeof(KissQuietPatch), typeof(PokeRunner.TinyPatches), typeof(PokeRunner.PalmPatches), typeof(PokeRunner.TwinDozePatches), typeof(PokeRunner.GrowTalkPatches),
+                                      typeof(PokeRunner.PromptPatches), typeof(PokeRunner.BoardPatches), typeof(PokeRunner.OrbPatches), typeof(PokeRunner.SolePatches), typeof(LobbyBodyGrab) })
+                try { harmony.PatchAll(t); } catch (Exception e) { Log.LogWarning($"{t.Name}: not everything fits this version of the game, part of the mod is off. {e.Message}"); }
             Log.LogInfo("Handle With Care loaded.");
         }
     }
@@ -129,7 +129,7 @@ namespace LFPoke
             Instance = this;
             useGUILayout = false;   // (OnGUI only draws: no layout pass)
             MeshPick.BeforePick = SwellForPick; MeshPick.AfterPick = UnswellAfterPick; MeshPick.Allow = NestAllowsHit; MeshPick.ClothTummy = LapClothTummy;
-            BindConfig(Plugin.Cfg); BindSolid(Plugin.Cfg); BindPetYou(Plugin.Cfg); BindLapYou(Plugin.Cfg); BindLapHug(Plugin.Cfg); BindLapSleep(Plugin.Cfg); BindFootMassage(Plugin.Cfg); BindAllFours(Plugin.Cfg); BindFoursHand(Plugin.Cfg); BindPetSound(Plugin.Cfg);
+            BindConfig(Plugin.Cfg); BindSolid(Plugin.Cfg); BindPetYou(Plugin.Cfg); BindLapYou(Plugin.Cfg); BindAsk(Plugin.Cfg); BindShoes(Plugin.Cfg); BindRest(Plugin.Cfg); BindTwinDoze(Plugin.Cfg); BindNewYear(Plugin.Cfg); BindLieShape(Plugin.Cfg); BindChestHop(Plugin.Cfg); BindLapHug(Plugin.Cfg); BindLapSleep(Plugin.Cfg); BindFootMassage(Plugin.Cfg); BindAllFours(Plugin.Cfg); BindPutDown(Plugin.Cfg); BindWalk(Plugin.Cfg); BindStone(Plugin.Cfg); BindBoard(Plugin.Cfg); BindOrb(Plugin.Cfg); BindBooks(Plugin.Cfg); BindRegrow(Plugin.Cfg); BindFoursHand(Plugin.Cfg); BindPetSound(Plugin.Cfg);
             ParseThresholds();
 
             _audio = gameObject.AddComponent<AudioSource>();

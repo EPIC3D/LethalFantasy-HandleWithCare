@@ -12,19 +12,18 @@ namespace LFPoke
     /// </summary>
     public partial class PokeRunner
     {
-        private ConfigEntry<bool> _lapYouOn, _lapYouHop;
+        private ConfigEntry<bool> _lapYouOn;
         private ConfigEntry<int> _lapYouCrouches;
         private ConfigEntry<float> _lapYouSpeed, _lapYouHand;
 
         private void BindLapYou(ConfigFile cfg)
         {
-            _lapYouOn = cfg.Bind("LapYou", "Enabled", true, "Akipo, lobby free roam: crouch a few times close in front of her and she sits down; climb into her lap and she caresses you. Walk away and she stands up again.");
-            _lapYouCrouches = cfg.Bind("LapYou", "Crouches", 3, "How many crouches (close to her, shortly after one another) ask for it.");
+            _lapYouOn = cfg.Bind("LapYou", "Enabled", true, "Akipo, lobby free roam: she sits down for you (with [Ask] Enabled she offers it when you jump a few times in front of her; without it crouch a few times close to her); climb into her lap and she caresses you. Walk away and she stands up again.");
+            _lapYouCrouches = cfg.Bind("LapYou", "Crouches", 3, "Only with [Ask] Enabled = false: how many crouches (close to her, shortly after one another) ask for it.");
             _lapYouSpeed = cfg.Bind("LapYou", "SitSpeed", 1.8f, "Speed of sitting down and standing up (1 = as slow as in the game's own scene).");
             _lapFingers = cfg.Bind("LapYou", "FingerBend", 1f, "How much her fingers bend around your head while she caresses you in her lap (0 = as in the game's animation).");
             _lapHandBack = cfg.Bind("LapYou", "HandBack", 0.03f, "How much closer her fingers come to your face while she caresses you in her lap (in units of her hip height).");
             _lapYouHand = cfg.Bind("LapYou", "HandHeight", 0.047f, "How high above your head her palm strokes in her lap (in units of her hip height). Raise it if the hand cuts into your view.");
-            _lapYouHop = cfg.Bind("LapYou", "HopHelp", true, "While she sits, a jump right at her lap carries you high enough to land in it.");
         }
 
         private const float LapLeave = 1.6f;   // hip heights: farther than this = you left
@@ -81,14 +80,14 @@ namespace LFPoke
             bool ducking = pl != null && pl.controller != null && pl.controller.m_IsCrouching;
             bool duck = ducking && !_lapWasDucking;
             _lapWasDucking = ducking;
-            if (_petG != null) { _lapDucks = 0; return; }
+            if (_petG != null || _askOn.Value) { _lapDucks = 0; return; }
             if (!duck || !_lapYouOn.Value || !PetYouFree(pl)) return;
             Giantess g = NearestToAsk(pl, "crouch");
             if (g == null) { _lapDucks = 0; return; }
-            if (Time.time - _lapDuckAt > PetJumpGap) _lapDucks = 0;
+            if (Time.time - _lapDuckAt > AskGap) _lapDucks = 0;
             _lapDuckAt = Time.time;
-            if (++_lapDucks < Mathf.Max(1, _lapYouCrouches.Value)) return;
-            _lapDucks = 0;
+            if (++_lapDucks < Mathf.Max(1, _lapYouCrouches.Value)) { Notice(g, _lapDucks, _lapYouCrouches.Value); return; }
+            _lapDucks = 0; NoticeEnd();
             StartCoroutine(LapYou(g));
         }
 
@@ -128,6 +127,7 @@ namespace LFPoke
                 if (!anim.HasState(0, s)) { Log.LogInfo("[LapYou] this animator has no lap animation"); yield break; }
             var beh = ai.currentBehaviour as GiantessBehaviourStandIdle;
             if (g.giantessIK == null || beh == null) yield break;
+            if (ShoesOffForPose(g)) { yield return null; if (!CanAnimate(g)) yield break; }   // her new foot rig settles for a frame
 
             var ex = g.expressionManager;
             var cloth = g.giantessIK.skirt != null ? g.giantessIK.skirt.skirtCloth : null;
@@ -138,6 +138,8 @@ namespace LFPoke
             var ignored = new List<Collider>();
             Collider me = null;
             bool Hers() => g != null && ai != null && ai.currentBehaviour == beh && InLobbyNow;
+            bool woken = _bsLap;   // you wake up in her lap (PokeRunner.BedSleep.cs): she already sits when you open your eyes
+            bool rest = _niLap;     // she sits down by herself (PokeRunner.Rest.cs): till you hop into her lap, it is not about you
             float quick = speed0 * Mathf.Clamp(_lapYouSpeed.Value, 0.25f, 5f);
 
             Crawling.Add(g); CrawlSpot[g] = pos0; _lapBaseY = pos0.y;
@@ -146,9 +148,9 @@ namespace LFPoke
             beh.interruptTime = Time.time + 9999f;
             try
             {
-                Log.LogInfo("[LapYou] she sits down and offers her lap");
+                Log.LogInfo("[LapYou] she sits down" + (rest ? "" : " and offers her lap"));
                 ex?.mouthOverride.SetBehaviour(ExpressionEnum.MouthSmile);
-                SayIdle(CharacterType.Akipo, InRole(RoleMoment.LapStart, Time.time - _lapLastAt < 300f ? LapAgainLines : LapStartLines));
+                if (woken) _lapLastAt = Time.time; else if (!rest) SayStart(InRole(RoleMoment.LapStart, YesLapLines), InRole(RoleMoment.LapStart, Time.time - _lapLastAt < 300f ? LapAgainLines : LapStartLines));
                 if (cloth != null) cloth.enabled = false;   // (like the game's own scene: the skirt follows the animation)
                 me = PlayerDriver.LocalPlayer?.controller?.m_CharacterController;
                 if (me != null)
@@ -163,11 +165,11 @@ namespace LFPoke
                 }
 
                 Vector3 to = PlayerDriver.LocalPlayer.transform.position - pos0; to.y = 0f;
-                Quaternion rot1 = to.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(to) : rot0;
+                Quaternion rot1 = rest ? Quaternion.Euler(0f, _niLapYaw, 0f) * rot0 : to.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(to) : rot0;
                 anim.speed = quick;
-                anim.CrossFadeInFixedTime(sit, 0.4f * quick, 0);
+                anim.CrossFadeInFixedTime(woken ? sitLoop : sit, 0.4f * quick, 0); if (!woken) StartCoroutine(DownThud(g, 0.45f));
                 float t0 = Time.time, awayT = 0f, lapT = 0f, talkAt = 0f;
-                bool caressing = false, settled = false; float offLineAt = -1f, offLast = -99f;
+                bool caressing = false, settled = woken; float offLineAt = -1f, offLast = woken ? Time.time + 20f : -99f;
                 while (Hers())
                 {
                     float t = Time.time - t0;
@@ -180,23 +182,25 @@ namespace LFPoke
                     Sleeves(ex, 100f, 100f, true);
 
                     var pl = PlayerDriver.LocalPlayer;
-                    if (!PetYouFree(pl) || !PetMoodOk(g)) break;
+                    bool alone = rest && !settled;
+                    if (pl == null || !alone && !PetYouFree(pl) || !PetMoodOk(g) || alone && !_lapOn && NiLapOver(g)) break;
                     PetWhere(g, pl.transform.position, out float d, out _);
-                    awayT = !_lapOn && d > LapLeave ? awayT + Time.deltaTime : 0f;
+                    awayT = !alone && !_lapOn && !_bsLap && d > LapLeave ? awayT + Time.deltaTime : 0f;
                     if (awayT > 1f) break;
 
                     if (!_lapSeated && anim.GetCurrentAnimatorStateInfo(0).shortNameHash == sitLoop) { _lapSeated = true; anim.speed = speed0; Log.LogInfo("[LapYou] her lap is ready"); }
                     if (_lapSeated)
                     {
                         lapT = Mathf.Clamp(lapT + (_lapOn ? Time.deltaTime : -Time.deltaTime), 0f, 0.8f);
-                        if (!caressing && lapT >= 0.8f)
+                        if (alone && lapT <= 0f) _niAsk = 0;
+                        if (!caressing && lapT >= 0.8f && (!alone || NiAskTick(g)))
                         {
                             caressing = true;
-                            Log.LogInfo("[LapYou] you are in her lap: she caresses you");
+                            Found("lap"); Log.LogInfo("[LapYou] you are in her lap: she caresses you");
                             anim.CrossFadeInFixedTime(caress, 0.9f, 0);
                             _petReach = true;
                             offLineAt = -1f;
-                            if (!settled) { settled = true; SayIdle(CharacterType.Akipo, LapSettledLines); }
+                            if (!settled) { settled = true; SayIdle(CharacterType.Akipo, alone && _niAsk == 2 ? YesPetLines : LapSettledLines, queue: alone); }
                             else if (Time.time - offLast > 5f) SayIdle(CharacterType.Akipo, LapAgainLines);
                             talkAt = Time.time + Random.Range(20f, 30f);
                         }
@@ -310,15 +314,14 @@ namespace LFPoke
             bool ignore = over && above < -0.3f * h;
             if (ignore != _lapBoxIgnored) { Physics.IgnoreCollision(cc, _lapBox, ignore); _lapBoxIgnored = ignore; }
 
-            if (!hop || _lapOn || !_lapYouHop.Value) return;
+            if (!hop || _lapOn) return;
             float reach = 1.5f * h + 0.1f * HipUnit(g);
             if (Mathf.Abs(l.x) > _lapHalf.x + reach || Mathf.Abs(l.z) > _lapHalf.z + reach) return;
             // from the ground beside / before her: high enough for the highest point of her lap
-            float top = Mathf.Max(a.y, b.y) + rad, need = (top - foot.y) * 1.15f + 0.25f * h;
-            var c0 = pl.controller;
-            float grav = Mathf.Abs(c0.m_Gravity) * Mathf.Max(0.05f, c0.m_GravityMultiplier.GetModifiedValue);
-            float v = Mathf.Sqrt(2f * grav * Mathf.Max(0f, need));
-            if (v > c0.GetJumpSpeed) { c0.ApplyJumpForce(v, false); if (_debug.Value) Log.LogInfo($"[LapYou] hop help: {need:0.00} up"); }
+            float top = Mathf.Max(a.y, b.y) + rad;
+            if (!HopHigher(pl, top - foot.y + 0.1f * h, out float v, out _, out float up, out float usual)) return;
+            pl.controller.ApplyJumpForce(v, false);
+            Log.LogInfo($"[LapYou] hop help: {up:0.00} up (usually {usual:0.00}), her lap {tr.position.y + _lapHalf.y - foot.y:0.00} (middle) to {top - foot.y:0.00} (highest)");
         }
     }
 }

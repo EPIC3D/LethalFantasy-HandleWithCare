@@ -118,7 +118,7 @@ namespace LFPoke
 
         private void SayIdle(CharacterType ch, (string key, DialogueExpression e)[] pick, bool queue = false)
         {
-            if (!_talk.Value || pick == null || pick.Length == 0) return;
+            if (!_talk.Value || pick == null || pick.Length == 0 || TdAsleep(ch)) return;
             var dm = DialogueManager.Instance;
             if (dm == null || (!queue && dm.IsInProgress)) return;
             if (!_talkHidden.Value && !DialogueVisible(dm)) return;
@@ -260,7 +260,7 @@ namespace LFPoke
                 }
                 _squeezing = true;
                 // a pulse of pressure: a short tremor, and the edges of the view close in a little more
-                _squeezePulse = 1f;
+                _squeezePulse = 1f; Sig("Squeeze");
                 // NonLethal: it never goes past the shield
                 pl.DamageShield(Mathf.Clamp((r - Floor) * max, 0.01f, max * 0.1f), DamageTags.NonLethal | DamageTags.IgnoreDifficulty | DamageTags.IgnoreDamageCall);
             }

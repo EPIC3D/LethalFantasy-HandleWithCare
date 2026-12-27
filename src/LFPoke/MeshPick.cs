@@ -26,7 +26,7 @@ namespace LFPoke
         private static readonly List<Vector3> _verts = new List<Vector3>();
 
         // Mesh data read once per mesh (it never changes): vertices, bind poses, weights, triangles.
-        private sealed class MeshData { public Vector3[] local; public Matrix4x4[] bind; public BoneWeight[] w; public int[][] tris; public bool readable; public SkinChunks chunks; }
+        private sealed class MeshData { public Vector3[] local; public Matrix4x4[] bind; public BoneWeight[] w; public int[][] tris; public bool readable; private SkinChunks _c; public SkinChunks chunks => _c ?? (readable ? _c = new SkinChunks(local, w, bind, tris) : null); }   // (chunks: only when a pick needs them)
         private static readonly Dictionary<Mesh, MeshData> _meshData = new Dictionary<Mesh, MeshData>();
         private static readonly Dictionary<SkinnedMeshRenderer, Transform[]> _bonesOf = new Dictionary<SkinnedMeshRenderer, Transform[]>();
         private static readonly Dictionary<Giantess, SkinnedMeshRenderer[]> _smrsOf = new Dictionary<Giantess, SkinnedMeshRenderer[]>();
@@ -41,10 +41,16 @@ namespace LFPoke
                 d.local = mesh.vertices; d.bind = mesh.bindposes; d.w = mesh.boneWeights;
                 d.tris = new int[mesh.subMeshCount][];
                 for (int sub = 0; sub < mesh.subMeshCount; sub++) d.tris[sub] = mesh.GetTriangles(sub);
-                d.chunks = new SkinChunks(d.local, d.w, d.bind, d.tris);
             }
             _meshData[mesh] = d;
             return d;
+        }
+
+        /// <summary>Reads a mesh ahead of the first pick on it. False: known already.</summary>
+        internal static bool Warm(SkinnedMeshRenderer smr)
+        {
+            var m = Dent3D.Source(smr.sharedMesh); if (_meshData.ContainsKey(m)) return false;
+            BonesOf(smr); return DataOf(m).chunks != null;
         }
 
         private static Transform[] BonesOf(SkinnedMeshRenderer smr)
@@ -304,6 +310,53 @@ namespace LFPoke
             return true;
         }
 
+        /// <summary>A chosen part of her skin (every third vertex or so), to find out how low it reaches as posed now.</summary>
+        internal sealed class SkinPart { public readonly List<(SkinnedMeshRenderer smr, int[] at, int[] bones)> of = new List<(SkinnedMeshRenderer, int[], int[])>(); }   // bones: the ones these vertices hang on
+
+        /// <summary>The vertices whose strongest bone is one of the wanted ones, on the wanted meshes.</summary>
+        internal static SkinPart PartOf(Giantess g, System.Func<string, bool> mesh, System.Func<Transform, bool> bone)
+        {
+            var part = new SkinPart();
+            foreach (var smr in SkinnedOf(g))
+            {
+                if (smr.sharedMesh == null || !mesh(smr.name.ToLowerInvariant())) continue;
+                var d = DataOf(Dent3D.Source(smr.sharedMesh)); var bones = BonesOf(smr);
+                if (!d.readable || bones.Length == 0 || d.w.Length != d.local.Length || d.bind.Length != bones.Length) continue;
+                var ok = new bool[bones.Length]; bool any = false;
+                for (int i = 0; i < bones.Length; i++) any |= ok[i] = bones[i] != null && bone(bones[i]);
+                if (!any) continue;
+                var at = new List<int>(); int n = 0;
+                for (int i = 0; i < d.w.Length; i++) if (d.w[i].weight0 > 0.5f && ok[d.w[i].boneIndex0] && n++ % 3 == 0) at.Add(i);
+                if (at.Count == 0) continue; var use = new HashSet<int>();
+                foreach (int i in at) { var w = d.w[i]; use.Add(w.boneIndex0); if (w.weight1 > 0f) use.Add(w.boneIndex1); if (w.weight2 > 0f) use.Add(w.boneIndex2); if (w.weight3 > 0f) use.Add(w.boneIndex3); }
+                var list = new int[use.Count]; use.CopyTo(list); part.of.Add((smr, at.ToArray(), list));
+            }
+            return part;
+        }
+
+        /// <summary>The height of its lowest visible point; false: nothing of it is to be seen.</summary>
+        internal static bool LowestOf(SkinPart part, out float y)
+        {
+            y = float.MaxValue;
+            foreach (var (smr, at, use) in part.of)
+            {
+                if (smr == null || !smr.enabled || !smr.gameObject.activeInHierarchy || smr.sharedMesh == null) continue;
+                var d = DataOf(Dent3D.Source(smr.sharedMesh)); var bones = BonesOf(smr); if (d.bind.Length != bones.Length || d.w.Length != d.local.Length) continue;
+                if (_mats.Length < bones.Length) _mats = new Matrix4x4[bones.Length];
+                foreach (int i in use) if (i < bones.Length) _mats[i] = bones[i] != null ? bones[i].localToWorldMatrix * d.bind[i] : Matrix4x4.identity;
+                foreach (int i in at)
+                {
+                    if (i >= d.local.Length) break; var w = d.w[i]; var v = d.local[i];
+                    float h = _mats[w.boneIndex0].MultiplyPoint3x4(v).y * w.weight0;
+                    if (w.weight1 > 0f) h += _mats[w.boneIndex1].MultiplyPoint3x4(v).y * w.weight1;
+                    if (w.weight2 > 0f) h += _mats[w.boneIndex2].MultiplyPoint3x4(v).y * w.weight2;
+                    if (w.weight3 > 0f) h += _mats[w.boneIndex3].MultiplyPoint3x4(v).y * w.weight3;
+                    if (h < y) y = h;
+                }
+            }
+            return y < float.MaxValue;
+        }
+
         private static Dictionary<Transform, float> BoneWeightsOf(SkinnedMeshRenderer smr, int v0, int v1, int v2)
         {
             var result = new Dictionary<Transform, float>();
@@ -383,7 +436,7 @@ namespace LFPoke
             }
             string n = bone.name.ToLowerInvariant();
             if (n.Contains("breast") || n.Contains("boob") || n.Contains("oppai") || n.Contains("bust"))
-                return n.Contains("_r") || n.EndsWith("r") || n.Contains("right") ? BodyPart.BreastRight : BodyPart.BreastLeft;
+                return n.Contains("_r") || n.EndsWith("r", System.StringComparison.Ordinal) || n.Contains("right") ? BodyPart.BreastRight : BodyPart.BreastLeft;
 
             var head = anim.GetBoneTransform(HumanBodyBones.Head);
             if (head != null && (bone == head || bone.IsChildOf(head)))
@@ -435,7 +488,7 @@ namespace LFPoke
                 var t = anim.GetBoneTransform(hb);
                 if (t != null && (bone == t || bone.IsChildOf(t))) return BodyPart.Arm;
             }
-            if (bn.Contains("shoulder") || bn.Contains("elbow") || bn.Contains("forearm") || bn.Contains("upperarm") || bn.Contains("wrist") || bn.StartsWith("arm") || bn.Contains("_arm") || bn.Contains(".arm"))
+            if (bn.Contains("shoulder") || bn.Contains("elbow") || bn.Contains("forearm") || bn.Contains("upperarm") || bn.Contains("wrist") || bn.StartsWith("arm", System.StringComparison.Ordinal) || bn.Contains("_arm") || bn.Contains(".arm"))
                 return BodyPart.Arm;
 
             // Tummy: the front of the hips / lower spine (the part facing the camera).

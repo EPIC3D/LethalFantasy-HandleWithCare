@@ -104,7 +104,7 @@ namespace LFPoke
                 s.away = away;
                 SetGarment(g, s, !away && GarmentWanted(g, s.item));
                 PlayGameSoundPitch(away ? SoundType.EnchantmentFinalCall : SoundType.GameplayEnchantmentCollect, 1f, away ? 1.2f : 0.95f);
-                Log.LogInfo($"[Garment] {g.dialogue?.character} {s.item.prefId}: {(away ? "vanishes" : "is back")}");
+                if (away) Found("clothes"); Log.LogInfo($"[Garment] {g.dialogue?.character} {s.item.prefId}: {(away ? "vanishes" : "is back")}");
                 if (!away) drop.Add(kv.Key);
             }
             foreach (var k in drop)

@@ -7,11 +7,10 @@ namespace LFPoke
     {
         // ---- the reward: a held Twin, kneaded long enough with both hands, tucks you between her breasts for a while.
         // The view glides to her cleavage (just under the necklace) and turns to look out the way she faces.
-        private const float NestNeedBoth = 5f, NestHold = 8f, NestIn = 1.2f, NestOut = 1.0f;
+        private const float NestIn = 1.2f, NestOut = 1.0f;
         private Giantess _nestG;
-        private float _nestBoth, _nestW, _nestUntil, _nestStartAt = -1f;
-        private bool _nestOn, _nestDone, _nestPosSet;
-        private int _nestClicks, _nestClicksNeed;
+        private float _nestW, _nestStartAt = -1f;
+        private bool _nestOn, _nestPosSet;
         private float _nestSlipAt = -1f, _nestSlip, _nestDark, _nestYaw, _nestPitch;
         private const float NestYaw = 40f, NestPitch = 28f;
         private Vector3 _nestSavedPos, _nestN;
@@ -60,9 +59,12 @@ namespace LFPoke
         // Nested between her breasts: her (far-off) legs, other characters – all out of reach; only her two breasts.
         private bool NestAllowsHit(Giantess g, MeshPick.Hit h)
         {
+            if (IsTiny(g) ? !_tpPick : TinyInArms) return false;
             if (_eating) return false;   // swallowed / in the gulp: nothing out there is in reach
             if (_mouthOpen || _zoom > 0f) return false;
-            if (g != null && _amuletGrow.ContainsKey(g) && !IsAmulet(h) && h.part != BodyPart.Mouth) return false;   // (her mouth stays open for the vore tease)   // grown by her pendant: hands off till she's back to her size (the pendant may still stack it)   // the vore / mouth zoom scene runs on its own: no touching till it's over
+            // Walking about: all of her, once she has stopped growing. In her hand: hands off till she's back to her size.
+            if (g != null && _amuletGrow.TryGetValue(g, out var grown) && !IsAmulet(h) && h.part != BodyPart.Mouth
+                && (grown.growT < AmuletGrowSeconds || (Plugin_Active.Poses.TryGetValue(g, out Pose grownPose) && grownPose != Pose.Free))) return false;   // (her mouth stays open for the vore tease)   // grown by her pendant: hands off till she's back to her size (the pendant may still stack it)   // the vore / mouth zoom scene runs on its own: no touching till it's over
             if (_nestOn && _nestG != null)
                 return h.part != BodyPart.Foot && h.part != BodyPart.Leg;   // only her far-off legs are out of reach from in there
             // held / posed by someone: the others (far off) are out of reach – as on hover
@@ -79,17 +81,6 @@ namespace LFPoke
                     if (holder == null || d < hd) { holder = kv.Key; hd = d; }
                 }
             return holder == null || g == holder;
-        }
-
-        private static bool NearHerBreasts(Giantess g, Vector3 p)
-        {
-            try
-            {
-                var o = g.variation?.currentOutfitVariation; if (o == null || o.Breast_L == null || o.Breast_R == null) return false;
-                Vector3 l = BreastPos(o.Breast_L), r = BreastPos(o.Breast_R); float d = Vector3.Distance(l, r);
-                return Vector3.Distance(p, l) < d * 0.9f || Vector3.Distance(p, r) < d * 0.9f;
-            }
-            catch { return false; }
         }
 
         private static float HandDist(Giantess g, Vector3 p)
@@ -187,7 +178,7 @@ namespace LFPoke
         /// <summary>A charge fired: one stage more (up to 3). One controller per giantess does all the sizing (no tweens fighting).</summary>
         private void AmuletGrowth(Giantess g)
         {
-            if (g == null) return;
+            if (g == null || FoursGrown(g) || StoneGrows(g)) return;
             bool running = _amuletGrow.TryGetValue(g, out var st);
             if (!running) _amuletGrow[g] = st = new AmGrow { baseScale = g.scale };
             if (st.shrinkT >= 0f) st.stage = Mathf.Clamp(Mathf.FloorToInt(Mathf.Log(Mathf.Max(1f, g.scale / st.baseScale), AmuletGrowStep) + 0.001f), 0, 3);   // partly shrunk: count from her size now
@@ -199,6 +190,14 @@ namespace LFPoke
             if (!running) StartCoroutine(AmuletGrowDriver(g, st));
         }
 
+        /// <summary>Your hands are on her (or you are between her legs), or were a moment ago. at: your last touch.</summary>
+        private bool GrownTouched(Giantess g, out float at)
+        {
+            at = _busyUntil.TryGetValue(g, out var bu) ? bu - 15f : -999f;   // (MarkBusy: last touch + 15 s)
+            if (_strokeG == g || _kneadG == g || _chargeG == g || (_life.TryGetValue(g, out var L) && (L.spreadW > 0f || L.clampW > 0f))) at = Time.time;
+            return Time.time - at < 3f;
+        }
+
         private System.Collections.IEnumerator AmuletGrowDriver(Giantess g, AmGrow st)
         {
             try
@@ -207,6 +206,8 @@ namespace LFPoke
                 {
                     if (!InLobbyNow) { g.scale = st.baseScale; try { g.UpdateScale(); } catch { } break; }   // left the lobby: her own size again
                     float to = st.baseScale * Mathf.Pow(AmuletGrowStep, st.stage);
+                    bool touched = GrownTouched(g, out float touchedAt);   // no shrinking while you are at her: the time counts from your last touch
+                    st.lastAt = Mathf.Max(st.lastAt, touchedAt - AmuletGrowSeconds);
                     if (st.growT < AmuletGrowSeconds)
                     {
                         st.growT += Time.deltaTime;
@@ -219,10 +220,10 @@ namespace LFPoke
                         try { g.sfxManager?.PlayGrowthImpact(); } catch { }
                         if (_talk.Value) try { DialogueManager.Instance?.AddDialgoueGroup(g, g.GetDialogueKey("GROW_END")); } catch { }   // her usual "I love growing" lines
                     }
-                    else if (Time.time - st.lastAt >= AmuletHoldSeconds + AmuletGrowSeconds)
+                    else if (st.shrinkT >= 0f || Time.time - st.lastAt >= AmuletHoldSeconds + AmuletGrowSeconds)
                     {
                         if (st.shrinkT < 0f) { st.shrinkT = 0f; st.shrinkFrom = g.scale; Log.LogInfo($"[Amulet] {g.dialogue?.character} shrinks back from stage {st.stage}"); try { g.sfxManager?.growthStartAudioSource?.PlayAudioOneshot(); } catch { } }
-                        st.shrinkT += Time.deltaTime;
+                        if (!touched) st.shrinkT += Time.deltaTime;   // (already shrinking: she stops where she is)
                         g.scale = Mathf.Lerp(st.shrinkFrom, st.baseScale, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(st.shrinkT / AmuletShrinkSeconds)));
                         try { g.UpdateScale(); } catch { }
                         if (st.shrinkT >= AmuletShrinkSeconds) break;
@@ -231,18 +232,6 @@ namespace LFPoke
                 }
             }
             finally { _amuletGrow.Remove(g); if (g != null && !IsGrown(g) && _hardened.Remove(g)) SoftenColliders(g); }
-        }
-
-        private static System.Collections.IEnumerator ScaleOver(Giantess g, float from, float to, float dur)
-        {
-            float t = 0f;
-            while (t < dur && g != null)
-            {
-                t += Time.deltaTime;
-                g.scale = Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur)));
-                try { g.UpdateScale(); } catch { }
-                yield return null;
-            }
         }
 
         private System.Collections.IEnumerator NestFreeLine()
@@ -302,7 +291,7 @@ namespace LFPoke
                     if (!_moods.TryGetValue(_nestG, out var m)) _moods[_nestG] = m = new Mood();
                     m.showing = true; m.clearAt = Time.time + 30f;
                     HoldFidgets(_nestG); MarkBusy(_nestG);
-                    Plugin.Log.LogInfo("[Nest] in");
+                    Found("nest"); Plugin.Log.LogInfo("[Nest] in");
                     if (_nestG.dialogue != null) _nestedBy.Add(_nestG.dialogue.character);
                     StartPride(_nestG);   // always chest out in here (the view is tuned to it), even after she was cross before
                 }

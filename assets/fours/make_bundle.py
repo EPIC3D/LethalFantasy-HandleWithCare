@@ -1,4 +1,4 @@
-"""Makes hwc_fours.bundle (embedded into LFPoke.dll): the three crawl clips out of Manabound's bundle, under its own
+"""Makes hwc_fours.bundle (embedded into HandleWithCare.dll): the three crawl clips out of Manabound's bundle, under its own
 internal name - Unity refuses to load two bundles with the same one, and both mods may be installed.
 Run with a Python that has UnityPy:  python -I make_bundle.py <manabound.bundle> <hwc_fours.bundle>"""
 import sys, hashlib, UnityPy

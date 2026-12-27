@@ -18,6 +18,8 @@ namespace LFPoke
         private void Poke(Giantess g, bool chest, bool butt = false, bool leg = false, bool pokeEye = false, bool pokeMouth = false, float power = 1f, bool quiet = false, bool glasses = false, float gainMul = 1f)
         {
             if (_dropping) return;   // she's already putting you away: no more reactions piling up
+            if (BdTickled(g)) { BdLaugh(g); return; }
+            if (NiPoked(g, pokeEye, false)) { if (!quiet) PlayTouch(chest && HasClips(BoobKey) ? BoobKey : leg ? FootKey : TouchKey, chest ? _boobSound.Value : leg ? _footSound.Value : _pokeSound.Value); return; }   // asleep on the ground
             MarkBusy(g);   // any touch: her idle fidget waits
             WakeUp(g);
             if (chest && !butt) StartPeek(g);
@@ -63,6 +65,7 @@ namespace LFPoke
                 m.likedAt = Time.time;
                 motherChest = ++m.likedPokes <= _fondPokes.Value;
             }
+            if (BdLoves(g)) { gain = 0f; motherChest = chest; }   // in love: nothing you do is too much
             if (motherChest) { gain = 0f; m.pleasedAt = Time.time; }
             gain *= Mathf.Clamp(power, 1f, 2f) * gainMul;   // a powered-up chest poke annoys her more (gainMul: softer, repeated nuisances – bouncing, lingering on her lips)
             if (gain > 0f) m.flustered = (chest || butt) && !pokeEye;
@@ -193,6 +196,8 @@ namespace LFPoke
         private void Tickle(Giantess g, bool foot)
         {
             if (_dropping) return;
+            if (BdTickled(g)) { BdLaugh(g); return; }
+            if (NiPoked(g, false, true)) return;   // asleep on the ground
             MarkBusy(g); WakeUp(g);
             if (!foot) NoteLapBelly(g); else _massCount = 0;
             if (!foot && StrokingTummy(g)) TuckTummy(g);   // ticklish tummy: she pulls it in
@@ -205,7 +210,7 @@ namespace LFPoke
             m.hurtAt[(int)(foot ? Spot.Foot : Spot.Tummy)] = Time.time;
             WarmMistake(g, m);
             if (foot && ch == CharacterType.RedTwin) StartFootPull(g);   // Red: a ticklish little pull of that foot
-            m.annoyance = Mathf.Min(m.annoyance + SoakGoodwill(m, pers.tickleGain) * ShortFuse(m) / (1f + _affPatience.Value * PatienceAffection(g.dialogue != null ? g.dialogue.character : CharacterType.None, m.affection)), _levelAt[_levelAt.Length - 1] + 3f);
+            if (!BdLoves(g)) m.annoyance = Mathf.Min(m.annoyance + SoakGoodwill(m, pers.tickleGain) * ShortFuse(m) / (1f + _affPatience.Value * PatienceAffection(g.dialogue != null ? g.dialogue.character : CharacterType.None, m.affection)), _levelAt[_levelAt.Length - 1] + 3f);
             int lvl = LevelOf(m.annoyance);
             bool annoyed = lvl >= pers.tickleAnnoyedAt;
             var em = g.expressionManager;
@@ -284,10 +289,11 @@ namespace LFPoke
 
         private void HeadPat(Giantess g, Spot spot = Spot.Head)
         {
+            if (BdTickled(g)) { BdLaugh(g); return; }
             if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
             var pp = Personality.For(g.dialogue != null ? g.dialogue.character : CharacterType.None);
             var chW = g.dialogue != null ? g.dialogue.character : CharacterType.None;
-            _faceLiked = FaceWelcome(g, m);
+            _faceLiked = FaceWelcome(g, m) || BdLoves(g);
             _patTooSoon = spot == Spot.Face && !_faceLiked;
             if (_patTooSoon)
             {
@@ -404,11 +410,18 @@ namespace LFPoke
             if (!_clips.TryGetValue(BoobKey, out var list)) _clips[BoobKey] = list = new List<AudioClip>();
             if (!list.Contains(clip)) list.Add(clip);
             string file = Path.Combine(Plugin.Dir, "sounds", "boob", "cauldron_drop.wav");
-            if (!File.Exists(file) && !_recordingClip)
-            {
-                _recordingClip = true;
-                StartCoroutine(ClipRecorder.Record(clip, file, ok => { _recordingClip = false; Log.LogInfo(ok ? $"[Cauldron] saved {file}" : "[Cauldron] could not record"); }));
-            }
+            SaveClip(clip, file, "Cauldron");
+        }
+
+        private readonly HashSet<string> _clipsToSave = new HashSet<string>();
+        /// <summary>Record a clip into a file, once; one at a time, the next one waits its turn.</summary>
+        private void SaveClip(AudioClip clip, string file, string tag) { if (!File.Exists(file) && _clipsToSave.Add(file)) StartCoroutine(SaveClipRun(clip, file, tag)); }
+        private System.Collections.IEnumerator SaveClipRun(AudioClip clip, string file, string tag)
+        {
+            while (_recordingClip) yield return null;
+            if (clip == null) { _clipsToSave.Remove(file); Log.LogInfo($"[{tag}] gone before it could be saved"); yield break; }
+            _recordingClip = true;
+            yield return StartCoroutine(ClipRecorder.Record(clip, file, ok => { _recordingClip = false; if (!ok) _clipsToSave.Remove(file); Log.LogInfo(ok ? $"[{tag}] saved {file}" : $"[{tag}] could not record"); }));
         }
 
         private bool HasClips(int key) => _clips.TryGetValue(key, out var l) && l.Count > 0;
@@ -436,11 +449,7 @@ namespace LFPoke
                 {
                     Directory.CreateDirectory(dir);
                     string file = Path.Combine(dir, string.Concat(clip.name.Split(Path.GetInvalidFileNameChars())) + ".wav");
-                    if (!File.Exists(file) && !me._recordingClip)
-                    {
-                        me._recordingClip = true;
-                        me.StartCoroutine(ClipRecorder.Record(clip, file, ok => { me._recordingClip = false; Log.LogInfo(ok ? $"[Cauldron] saved {file}" : $"[Cauldron] could not record {clip.name}"); }));
-                    }
+                    me.SaveClip(clip, file, "Cauldron");
                 }
                 catch (Exception e) { Log.LogWarning($"[Cauldron] could not save {clip.name}: {e.Message}"); }
             }
@@ -470,11 +479,7 @@ namespace LFPoke
                 {
                     Directory.CreateDirectory(dir);
                     string file = Path.Combine(dir, string.Concat(clip.name.Split(Path.GetInvalidFileNameChars())) + ".wav");
-                    if (!File.Exists(file) && !me._recordingClip)
-                    {
-                        me._recordingClip = true;
-                        me.StartCoroutine(ClipRecorder.Record(clip, file, ok => { me._recordingClip = false; Log.LogInfo(ok ? $"[JumpPad] saved {file}" : $"[JumpPad] could not record {clip.name}"); }));
-                    }
+                    me.SaveClip(clip, file, "JumpPad");
                 }
                 catch (Exception e) { Log.LogWarning($"[JumpPad] could not save {clip.name}: {e.Message}"); }
             }
@@ -484,6 +489,7 @@ namespace LFPoke
 
         private void PlayTouch(int folderKey, string setting)
         {
+            if (folderKey == BoobKey && !HasClips(BoobKey) && string.Equals(setting?.Trim(), "Cauldron", StringComparison.OrdinalIgnoreCase)) { folderKey = TouchKey; setting = _pokeSound.Value; }   // no cauldron met yet: an ordinary touch
             SoundLog($"touch {folderKey} {setting}");
             AudioClip clip = null;
             if (_clips.TryGetValue(folderKey, out var files) && files.Count > 0) clip = files[UnityEngine.Random.Range(0, files.Count)];
@@ -779,7 +785,6 @@ namespace LFPoke
 
         private bool _eating;
         private float _blackout;
-        private bool _blackHold;
         private Texture2D _black;
 
         private Texture2D _vignette;
@@ -883,12 +888,13 @@ namespace LFPoke
 
         private void UpdateWetDistort()
         {
-            if (_slime <= 0f && !_uwOurs) return;
+            float wet = Mathf.Max(_slime, _blWet > 0.05f ? _blWet : 0f);   // (or by her kisses: PokeRunner.BigLove.cs)
+            if (wet <= 0f && !_uwOurs) return;
             if (!_uwSearched) { _uwSearched = true; _uw = Resources.FindObjectsOfTypeAll<UnderwaterDistortionRendererFeature>().FirstOrDefault(); if (_uw == null) Log.LogInfo("[Wet] no underwater distortion found"); }
             if (_uw == null) return;
             try
             {
-                if (_slime > 0f)
+                if (wet > 0f)
                 {
                     if (!_uwOurs)
                     {
@@ -896,7 +902,7 @@ namespace LFPoke
                         _uwOurs = true; _uwBase = _uw.settings.distortionStrength;
                         _uw.SetActive(true);
                     }
-                    _uw.settings.distortionStrength = _uwBase * Mathf.Clamp01(_slime * 1.2f);
+                    _uw.settings.distortionStrength = _uwBase * Mathf.Clamp01(wet * 1.2f);
                 }
                 else
                 {
@@ -972,11 +978,11 @@ namespace LFPoke
             float until = Time.time + 6f;
             // Near the end of the pull the corners start to darken…
             while (_zoom < 0.97f && Time.time < until) { _blackout = Mathf.Max(_blackout, 0.45f * Mathf.InverseLerp(0.55f, 0.97f, _zoom)); yield return null; }
-            _blackHold = true;
             // …and the dark closes in.
             while (_blackout < 1f) { _blackout = Mathf.MoveTowards(_blackout, 1f, Time.deltaTime * 0.4f); yield return null; }
             if (warning)
             {
+                SigBegin("GulpWarn");
                 // In the dark: a taste, a slurp… and she lets you out again, all wet.
                 SisterInTheDark(g, true);
                 yield return new WaitForSeconds(1.6f);
@@ -984,12 +990,11 @@ namespace LFPoke
                 {
                     var pk = step.Split('|').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
                     if (pk.Length == 0) continue;
-                    PlayGameSound(pk[UnityEngine.Random.Range(0, pk.Length)], 1.3f);
+                    PlayGameSound(pk[UnityEngine.Random.Range(0, pk.Length)], 1.3f); Sig("Bite", 0.6f);
                     yield return new WaitForSeconds(0.9f);
                 }
                 yield return new WaitForSeconds(0.5f);
-                _blackHold = false;
-                _eating = false; _mouthOpen = false; _mouthFullAt = -1f;   // the view eases back out, like after the mouth joke
+                _eating = false; SigEnd("GulpWarn"); _mouthOpen = false; _mouthFullAt = -1f;   // the view eases back out, like after the mouth joke
                 _slime = 1f; _slimeAt = Time.time;
                 try
                 {
@@ -1016,7 +1021,7 @@ namespace LFPoke
             SisterInTheDark(g, false);
             // In the dark: she presses down – the shield holds for a moment, then pops…
             yield return new WaitForSeconds(1.5f);
-            try { PlayerDriver.LocalPlayer?.BreakShield(); } catch { }
+            SigBegin("GulpKill"); try { PlayerDriver.LocalPlayer?.BreakShield(); } catch { }
             Log.LogInfo("[Drop] shield popped before the crunch");
             yield return new WaitForSeconds(0.9f);
             // …then crunch, chew, swallow… and the end.
@@ -1024,12 +1029,12 @@ namespace LFPoke
             {
                 var pick = step.Split('|').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
                 if (pick.Length == 0) continue;
-                PlayGameSound(pick[UnityEngine.Random.Range(0, pick.Length)], 1.5f);
+                PlayGameSound(pick[UnityEngine.Random.Range(0, pick.Length)], 1.5f); Sig("Bite");
                 yield return new WaitForSeconds(0.8f);
             }
             yield return new WaitForSeconds(1f);     // a moment in the dark…
             // Behind the dark: put everything back.
-            _eating = false; _mouthOpen = false; _zoom = 0f; _mouthFullAt = -1f;
+            _eating = false; SigEnd("GulpKill"); _mouthOpen = false; _zoom = 0f; _mouthFullAt = -1f;
             try { g.expressionManager.mouthOverride.ClearBehaviour(); g.expressionManager.eyeOverride.ClearBehaviour(); g.expressionManager.eyeOverride.ClearEvent(); g.expressionManager.mouthOverride.ClearEvent(); } catch { }
             var cam = Camera.main; if (cam != null && _fovActive) cam.fieldOfView = _fovBase;
             StartCoroutine(LiftBlackout());
@@ -1043,7 +1048,6 @@ namespace LFPoke
             while (Time.realtimeSinceStartup < give && (SceneLoader.InSceneTransition || SetupManager.Instance == null || !SetupManager.Instance.isLobby || PlayerDriver.LocalPlayer == null))
                 yield return null;
             yield return new WaitForSecondsRealtime(0.5f);
-            _blackHold = false;
             while (_blackout > 0f) { _blackout = Mathf.MoveTowards(_blackout, 0f, Time.unscaledDeltaTime * 0.8f); yield return null; }
         }
     }

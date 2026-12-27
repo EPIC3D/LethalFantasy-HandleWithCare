@@ -18,6 +18,7 @@ namespace LFPoke
         private void BindAllFours(ConfigFile cfg)
         {
             _foursOn = cfg.Bind("AllFours", "Enabled", true, "Akipo, lobby free roam: jump a few times close behind her and she goes down on all fours. Jump there again or walk away and she gets up.");
+            _foursGrowOn = cfg.Bind("AllFours", "GrowOnBack", true, "On all fours: stroke her back while you are up there and she grows a little, in up to six stages. Back to her size when left alone or when she gets up.");
             _foursJumps = cfg.Bind("AllFours", "Jumps", 6, "How many jumps (close behind her, shortly after one another) it takes.");
         }
 
@@ -86,6 +87,7 @@ namespace LFPoke
         };
         private const float FoursKneeMin = 50f, FoursKneeMore = 40f;   // degrees: her knee never closes further than this / bends at most this much more
         private const float FoursThighWait = 1.5f, FoursThigh = 30f;   // keep holding on that long at the top and her thigh comes up too, by this much
+        private Vector3 _foursPos; private bool _foursReshod;   // where she stands; her shoes changed meanwhile (other soles)
         private bool _foursStill;   // down on all fours, not on her way there or up
         private bool FoursStill(Giantess g) => _foursStill && g != null && g == _foursG && FoursPosed;
 
@@ -170,7 +172,8 @@ namespace LFPoke
         {
             var ai = g.aiLogic; var anim = g.animator;
             if (g.giantessIK == null || ai.nextBehaviourQueue.behaviour != null) yield break;
-            Vector3 pos0 = g.transform.position; Quaternion rot0 = g.transform.rotation; float yLerp0 = g.yOffsetLerp;
+            if (ShoesOffForPose(g)) { yield return null; if (!CanAnimate(g)) yield break; }   // her new foot rig settles for a frame
+            _foursPos = g.transform.position; _foursReshod = false; Quaternion rot0 = g.transform.rotation; float yLerp0 = g.yOffsetLerp;
             var feet = SnapFeet(g);
             var ignored = new List<Collider>();
             Collider me = PlayerDriver.LocalPlayer?.controller?.m_CharacterController;
@@ -193,20 +196,20 @@ namespace LFPoke
                 }
             }
 
-            Crawling.Add(g); CrawlSpot[g] = pos0;
+            Crawling.Add(g); CrawlSpot[g] = _foursPos;
             _foursG = g; _foursUp = false;
             bool started = false;
             try
             {
                 started = FoursPoseStart(g);
                 if (!started) { Log.LogInfo("[AllFours] the pose could not start"); yield break; }
-                Log.LogInfo("[AllFours] she goes down on all fours");
+                Found("fours"); Log.LogInfo("[AllFours] she goes down on all fours");
                 SayIdle(CharacterType.Akipo, FoursStartLines);
                 Soft();
                 float t0 = Time.time, awayT = 0f, talkAt = Time.time + Random.Range(10f, 15f), upT = 0f, viewT = 0f, saidAt = -99f; int view = 0; bool backSaid = false; var teased = new bool[3];
                 while (Hers() && FoursPosed && !Wanted())
                 {
-                    g.SetPosition(pos0); g.SetRotation(rot0);
+                    g.SetPosition(_foursPos); g.SetRotation(rot0);
                     if (Time.time - t0 < FoursDown) _solidOffUntil = Mathf.Max(_solidOffUntil, Time.time + 0.2f);
                     else Solid();
                     _foursStill = Time.time - t0 >= FoursDown;
@@ -217,18 +220,20 @@ namespace LFPoke
                     {
                         _foursSulk = g; Log.LogInfo($"[AllFours] you made her really cross (distance {d:0.00}, angle {a:0})");
                         // within reach of her hands, before her: flicked away, like the twins do (not off her back)
-                        if (a < 90f && d < 1.4f && pl.transform.position.y - pos0.y < 0.3f * HipUnit(g) && PetYouFree(pl) && !_punishing) { Soft(); FlickAway(g, "all fours"); }
+                        if (a < 90f && d < 1.4f && pl.transform.position.y - _foursPos.y < 0.3f * HipUnit(g) && PetYouFree(pl) && !_punishing) { Soft(); FlickAway(g, "all fours"); }
                         break;
                     }
                     awayT = d > FoursLeave && !IsClimbing() && !HangingNow ? awayT + Time.deltaTime : 0f;
                     if (awayT > 1f) break;
-                    bool onHer = !HangingNow && d < 1.2f && pl.transform.position.y - pos0.y > 0.3f * HipUnit(g);
+                    bool onHer = !HangingNow && d < 1.2f && pl.transform.position.y - _foursPos.y > 0.3f * HipUnit(g);
                     upT = onHer ? upT + Time.deltaTime : 0f;
                     if (upT > 1f && !backSaid && Time.time - t0 > FoursDown) { backSaid = true; talkAt = Time.time + Random.Range(18f, 30f); SayIdle(CharacterType.Akipo, FoursBackLines); }
                     int at = onHer ? 0 : UnderHerChest(g, pl.transform.position) ? 2 : a > 130f ? 1 : 0;   // where you have the best view: 1 behind her, 2 under her breasts
                     viewT = at == view ? viewT + Time.deltaTime : 0f; view = at;
                     if (at != 0 && viewT > 4f && !teased[at] && Time.time - t0 > FoursDown + 3f && Time.time - saidAt > 8f) { teased[at] = true; talkAt = 0f; }   // (the first tease at each place comes soon)
                     if (FoursHandUp) talkAt = Mathf.Max(talkAt, Time.time + 10f);   // (she is busy with you)
+                    if (_askFor != AskFor.None) talkAt = Mathf.Max(talkAt, Time.time + 8f);
+                    if (Time.time > talkAt && at != 1 && !onHer && (at == 2 || Random.value < 0.6f) && AskView(g)) { saidAt = Time.time; talkAt = Time.time + Random.Range(35f, 60f); }   // she sees you: a question, and you may answer
                     if (Time.time > talkAt) { saidAt = Time.time; talkAt = Time.time + Random.Range(25f, 45f); SayIdle(CharacterType.Akipo, at == 1 ? FoursBehindLines : at == 2 ? FoursChestLines : FoursLines); }
                     yield return null;
                 }
@@ -242,7 +247,7 @@ namespace LFPoke
                     t0 = Time.time;
                     while (Hers() && FoursPosed && !Wanted() && Time.time - t0 < 8f)
                     {
-                        g.SetPosition(pos0); g.SetRotation(rot0);
+                        g.SetPosition(_foursPos); g.SetRotation(rot0);
                         _solidOffUntil = Mathf.Max(_solidOffUntil, Time.time + 0.2f);
                         yield return null;
                     }
@@ -250,11 +255,12 @@ namespace LFPoke
             }
             finally
             {
+                FoursGrowEnd();   // before her feet are planted
                 if (g != null && started)
                 {
                     var next = ai != null ? ai.nextBehaviourQueue : default; var path = ai != null ? ai.nextMovementPath : null;
                     FoursPoseKill();
-                    if (Hers()) { g.yOffsetLerp = yLerp0; g.SetPosition(pos0); g.SetRotation(rot0); PlaceFeet(g, feet); }
+                    if (Hers()) { g.yOffsetLerp = yLerp0; g.SetPosition(_foursPos); g.SetRotation(rot0); PlaceFeet(g, feet); if (_foursReshod) { g.ForceUpdateYOffset(); FoursReground(g); } }
                     if (next.behaviour != null && ai != null && ai.nextBehaviourQueue.behaviour == null)
                     {   // (should ending the pose have emptied her queue: hand it back)
                         Log.LogInfo($"[AllFours] she is needed elsewhere: {next.behaviour.Name}");

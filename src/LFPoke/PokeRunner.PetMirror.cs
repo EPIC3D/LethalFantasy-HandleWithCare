@@ -68,7 +68,7 @@ namespace LFPoke
                 var names = HumanTrait.MuscleName; var l = new List<int>();
                 for (int i = 0; i < names.Length; i++)
                 {
-                    if (!names[i].StartsWith("Left ")) continue;
+                    if (!names[i].StartsWith("Left ", System.StringComparison.Ordinal)) continue;
                     string n = names[i].Substring(5);
                     bool arm = false;
                     foreach (var p in new[] { "Shoulder", "Arm", "Forearm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little" }) arm |= n.StartsWith(p);
@@ -83,7 +83,7 @@ namespace LFPoke
             {
                 var t = an.GetBoneTransform(b); if (t == null) continue;
                 string n = b.ToString();
-                if (n.EndsWith("Shoulder") || n.EndsWith("Arm") || n.EndsWith("Hand") || (b >= HumanBodyBones.LeftThumbProximal && b <= HumanBodyBones.RightLittleDistal)) arms.Add(t);
+                if (n.EndsWith("Shoulder", System.StringComparison.Ordinal) || n.EndsWith("Arm", System.StringComparison.Ordinal) || n.EndsWith("Hand", System.StringComparison.Ordinal) || (b >= HumanBodyBones.LeftThumbProximal && b <= HumanBodyBones.RightLittleDistal)) arms.Add(t);
                 // the bones and whatever sits between them and her root
                 for (var p = t; p != null && p != an.transform.parent; p = p.parent) if (!all.Contains(p)) all.Add(p); else break;
             }

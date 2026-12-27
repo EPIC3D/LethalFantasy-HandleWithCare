@@ -46,11 +46,12 @@ namespace LFPoke
             foreach (var g in Active.Keys)
             {
                 var em = g != null ? g.expressionManager : null; if (em == null) continue;
+                bool chat = g.aiLogic?.currentBehaviour is GiantessBehaviourLobbyTwinsIdle ti && (ti.state == GiantessBehaviourLobbyTwinsIdle.BehaviourState.Talking || ti.state == GiantessBehaviourLobbyTwinsIdle.BehaviourState.TalkingInterrupt);   // the twins' chatter moves their lips the same way: that is no leftover
                 for (int oi = 0; oi < 2; oi++)
                 {
                     GiantessExpressionManager.ExpressionOverride o = oi == 0 ? (GiantessExpressionManager.ExpressionOverride)em.eyeOverride : em.mouthOverride;
                     if (o == null) continue;
-                    bool b = !string.IsNullOrEmpty(_dlgBaseF?.GetValue(o) as string), mv = !string.IsNullOrEmpty(_dlgMoveF?.GetValue(o) as string);
+                    bool b = !string.IsNullOrEmpty(_dlgBaseF?.GetValue(o) as string), mv = !chat && !string.IsNullOrEmpty(_dlgMoveF?.GetValue(o) as string);
                     if (!b && !mv) continue;
                     if (b) o.ClearDialogueBase();
                     if (mv) o.ClearDialogueMovement();
@@ -134,6 +135,7 @@ namespace LFPoke
             else if (L.warmth > 0.55f - h) want = Expression.BlushType.Mid;
             else if (L.warmth > 0.25f - h) want = Expression.BlushType.Low;
             if (Time.time < L.goalBlushUntil) want = Expression.BlushType.Max;
+            if (IsTiny(g) && Time.time < _poLove || BdLoves(g)) want = Expression.BlushType.Low;   // in love: a touch of it, no more (the deep one is for when it dawns on her)
             if (_debug.Value && Time.time >= L.blushLogAt && (em.overrideBlushType != Expression.BlushType.None || L.warmth > 0.2f))
             {
                 L.blushLogAt = Time.time + 2f;
@@ -242,8 +244,6 @@ namespace LFPoke
             }
         }
 
-        private static void Hunch(Life L) { L.hunchAt = Time.time; L.hunchLen = Random.Range(0.8f, 1.5f); L.hunchCd = Time.time + 6f; }
-
         /// <summary>Lift a shoulder (degrees, up +) and draw it forward/in.</summary>
         private static void ShoulderMove(Giantess g, float side, float lift, float inward)
         {
@@ -261,7 +261,7 @@ namespace LFPoke
         // ---- a poke in her eye: her hand twitches – you feel it (a small, quickly fading shake of the view)
         private float _camJoltAt = -99f, _camJoltSeed;
         private float _camJoltAmp = 1.2f; private bool _camJoltStomp;
-        private void StartCamJolt(float amp = 1.2f, bool stomp = false) { _camJoltAt = Time.time; _camJoltSeed = Random.value * 10f; _camJoltAmp = amp; _camJoltStomp = stomp; }
+        private void StartCamJolt(float amp = 1.2f, bool stomp = false) { _camJoltAt = Time.time; _camJoltSeed = Random.value * 10f; _camJoltAmp = amp; _camJoltStomp = stomp; Sig(stomp ? "Stamp" : "Jolt", amp / 3.5f); }
         private bool CamJolt(out Quaternion q)
         {
             q = Quaternion.identity;
@@ -423,7 +423,7 @@ namespace LFPoke
             GoalReached(g, "trust step");
             if (done >= 4)
             {
-                L.trust = 1f; Log.LogInfo("[Trust] Red trusts you now (her legs may open)");
+                L.trust = 1f; Found("trust"); Log.LogInfo("[Trust] Red trusts you now (her legs may open)");
                 RedSay(new[] { ("REDTWIN_DIALOGUE_CRUCIBLE_HUNGRY_5_1", DialogueExpression.Smug) });   // "Everything I wanted and more~"
             }
         }
@@ -511,7 +511,7 @@ namespace LFPoke
 
         // ---- Red, sitting with her legs out: you stand on her shin (free roam) and caress it nicely – she slowly lifts
         //      that leg off the floor, knee straight, and you go up with it (carried along on her shin)
-        private Matrix4x4 _liftShinM; private bool _liftShinHad;
+        
         private Vector3 _liftCarry; private float _liftLogAt, _liftBehAt;
         /// <summary>From Update: move you by what her leg moved last frame (like the game's own moving platforms).</summary>
         private void ApplyLiftCarry()
@@ -650,7 +650,7 @@ namespace LFPoke
             if (tm != null && LevelOf(tm.annoyance) >= 2 && Time.time - L.warnAt > 30f && L.clampMode == 0 && L.clampW <= 0f /* her crotch warning: she stays open a while – touch again and she squeezes */) { if (L.trustStep[0] + L.trustStep[1] > 0 || L.trustProg[0] + L.trustProg[1] > 0f) Log.LogInfo("[Trust] Red is annoyed: trust gone"); L.trust = 0f; L.trustStep[0] = L.trustStep[1] = 0; L.trustProg[0] = L.trustProg[1] = 0f; L.thighProg[0] = L.thighProg[1] = 0f; L.thighDone[0] = L.thighDone[1] = false; L.thighsDone = false; }
             // (it never fades on its own: only annoying her takes it away)
             if (between && L.trust >= 1f) HoldFidgets(g);   // you're in: no new fidget gets in the way of her opening
-            float wantS = between && L.trust >= 1f && Time.time >= L.clampUntil + 20f && (L.spreadW > 0f || (!Fidgeting(g) && !LiftingFoot(g))) ? Mathf.Lerp(0.6f, 1.8f, depth) : 0f;   // after a squeeze: no more opening for a while
+            float wantS = between && !TdAsleep(g) && L.trust >= 1f && Time.time >= L.clampUntil + 20f && (L.spreadW > 0f || (!Fidgeting(g) && !LiftingFoot(g))) ? Mathf.Lerp(0.6f, 1.8f, depth) : 0f;   // after a squeeze: no more opening for a while
             if (wantS > 0f && L.spreadW <= 0f && Time.time >= _spreadSaidAt) {
                 _spreadSaidAt = Time.time + 45f;
                 if (!L.trustSaid) { L.trustSaid = true; StartCoroutine(RedTrustLines()); }   // the first time she lets you in: an invitation, and a warning
@@ -868,7 +868,7 @@ namespace LFPoke
             L.handOff = false;
             L.clampMode = L.crotchStrikes == 2 ? 1 : 3; L.clampAt = Time.time; L.clampHit = false; L.drainNext = Time.time + 0.8f;
             L.clampUntil = Time.time + (L.clampMode == 1 ? 6f : 99f);
-            Log.LogInfo($"[Squeeze] {g.dialogue?.character}: {(L.clampMode == 1 ? "slow squeeze" : "squeeze to black")}");
+            Found("squeeze"); Log.LogInfo($"[Squeeze] {g.dialogue?.character}: {(L.clampMode == 1 ? "slow squeeze" : "squeeze to black")}");
         }
 
         private void ClampTick(Giantess g, Life L)
@@ -892,7 +892,7 @@ namespace LFPoke
             {
                 if (L.clampHit || L.clampW < 1f) return;
                 L.clampHit = true;
-                StartCamJolt(3.5f, true); _squeezePulse = 1f;
+                StartCamJolt(3.5f, true); _squeezePulse = 1f; Sig("Squeeze");
                 bool shield = false; try { shield = pl.GetShieldRatio > 0f; } catch { }
                 if (shield)
                 {
@@ -920,7 +920,7 @@ namespace LFPoke
             }
             if (Time.time >= L.drainNext && L.clampW > 0.3f)
             {   // pulses of pressure, like her hand
-                L.drainNext = Time.time + 0.6f; _squeezePulse = 1f; StartCamJolt(0.5f);
+                L.drainNext = Time.time + 0.6f; _squeezePulse = 1f; Sig("Squeeze"); StartCamJolt(0.5f);
                 try { float max = pl.shield.maxCharge.GetModifiedValue; pl.DamageShield(max * (L.clampMode == 3 ? 0.12f : 0.07f), DamageTags.NonLethal | DamageTags.IgnoreDifficulty | DamageTags.IgnoreDamageCall); } catch { }
             }
             if (L.clampMode == 3)
@@ -1115,16 +1115,6 @@ namespace LFPoke
         // ---- shot out like a ball: our own arc (her thighs and the solid capsules can't catch you), then the game's fall
         private float _launchAt = -99f; private Vector3 _launchFrom, _launchV; private float _launchG;
         private const float LaunchTime = 1.1f;
-        private void StartLaunch(PlayerDriver pl, Vector3 outDir)
-        {
-            float h = 1.8f;
-            try { h = pl.controller.m_CharacterController.height * pl.transform.lossyScale.y; } catch { }
-            _launchFrom = pl.transform.position; _launchAt = Time.time;
-            try { pl.controller.m_CharacterController.enabled = false; } catch { }   // nothing can catch you on the way up
-            _launchV = Vector3.up * (13f * h);   // straight up (out from between her thighs), high: ~7 of your heights
-            _launchG = 12f * h;
-            Log.LogInfo($"[Squeeze] launch: v={_launchV} (height {h:F2})");
-        }
 
         private void UpdateLaunch()
         {
@@ -1159,21 +1149,6 @@ namespace LFPoke
             catch { }
         }
 
-        /// <summary>Standing on top of a limb segment: close above it (not beside it on the floor).</summary>
-        private static bool StandsOn(Vector3 p, Vector3 a, Vector3 b, float len)
-        {
-            Vector3 ab = b - a; float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
-            Vector3 c = a + ab * t, d = p - c;
-            float h = d.y; d.y = 0f;
-            return h > 0f && h < len * 0.3f && d.magnitude < len * 0.12f;
-        }
-
-        private static bool OnSegment(Vector3 p, Vector3 a, Vector3 b, float r)
-        {
-            Vector3 ab = b - a; float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
-            return (a + ab * t - p).magnitude <= r;
-        }
-
         private int _lifeSweep;
         /// <summary>A caress goal reached (head, face, foot, a trust step…): the chime of her hat vanishing, and she blushes hard for a moment.</summary>
         private void GoalReached(CharacterType ch, string what)
@@ -1185,7 +1160,7 @@ namespace LFPoke
             if (what == "Head" || what == "Face" || what == "ear") AmuletEarn(g, what);   // the Twins' crystal fills with her pleasure
             PlayGameSoundPitch(SoundType.EnchantmentFinalCall, 1f, 1.2f);
             if (g != null && _life.TryGetValue(g, out var L)) { L.goalBlushUntil = Time.time + 3f; }   // a flash of full blush for a moment – then back to how warm she really is (her warmth itself builds slowly)
-            Log.LogInfo($"[Goal] {g?.dialogue?.character}: {what} done");
+            Found("warm"); Log.LogInfo($"[Goal] {g?.dialogue?.character}: {what} done");
         }
 
         private static void ReleaseBlush(Giantess g, Life L)

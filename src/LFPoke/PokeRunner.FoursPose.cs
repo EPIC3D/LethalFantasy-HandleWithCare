@@ -46,6 +46,16 @@ namespace LFPoke
             if (FoursPosed || g == null || g.animator == null || g.giantessIK == null || ManaboundPosing() || !FoursClips()) return false;
             FoursIdle(g);
             FoursLimbs(g, true);
+            FoursGraph(g);
+            _fpW = 0f; _fpWantUp = false; _fpBlend = 1f; FoursPosedG = g;
+            FoursTouchReset(); FoursGroundStart(g);
+            FoursStep(FpStep.Down);
+            _fpGraph.Play();
+            return true;
+        }
+
+        private void FoursGraph(Giantess g)
+        {
             _fpGraph = PlayableGraph.Create("HWC.AllFours");
             _fpGraph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             _fpMix = AnimationMixerPlayable.Create(_fpGraph, 3);
@@ -58,11 +68,32 @@ namespace LFPoke
             _fpMix.GetInput(1).SetSpeed(0);   // held: the first frame of the crawl
             _fpOut = AnimationPlayableOutput.Create(_fpGraph, "fours", g.animator);
             _fpOut.SetSourcePlayable(_fpMix); _fpOut.SetWeight(0f);
-            _fpW = 0f; _fpWantUp = false; _fpBlend = 1f; FoursPosedG = g;
-            FoursTouchReset(); FoursGroundStart(g);
-            FoursStep(FpStep.Down);
+        }
+
+        /// <summary>Her shoes went while she holds the pose: another foot rig (avatar) breaks the running graph, so it is made anew,
+        /// right where it was; and without soles under her she stands lower from now on.</summary>
+        private void FoursNewFeet(Giantess g)
+        {
+            if (!FoursPosed || FoursPosedG != g || g == null) return;
+            var step = _fpStep; float t = _fpT;
+            if (step == FpStep.Off) return;   // already back in her own animation
+            if (_fpGraph.IsValid()) _fpGraph.Destroy();
+            FoursGraph(g);
+            FoursStep(step); _fpT = t; _fpBlend = 1f;
+            if (step != FpStep.Held) _fpMix.GetInput((int)step - 1).SetTime(t);
+            _fpOut.SetWeight(_fpW);
             _fpGraph.Play();
-            return true;
+            FoursLimbs(g, true);   // the new feet follow the animation too
+            FoursTouchReset();
+            float y0 = g.transform.position.y;
+            g.ForceUpdateYOffset();
+            float dy = g.transform.position.y - y0;
+            _foursPos.y += dy; _foursReshod = true;
+            if (CrawlSpot.ContainsKey(g)) CrawlSpot[g] = _foursPos;
+            if (_fgG == g) _fgOff -= dy;   // what you see stays where it was
+            FoursGround();
+            g.animator.Update(0f);         // no frame in the rig's rest pose
+            Log.LogInfo($"[AllFours] new feet in the pose (step {step}), she stands {dy:0.000} higher");
         }
 
         private void FoursPoseUp() => _fpWantUp = true;

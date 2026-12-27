@@ -112,7 +112,7 @@ namespace LFPoke
                         _hugOn = true; _lapStrokes = 0; _hugAt = Time.time; _hugPush = 0f; _hugClosed = false; _hugFrom = here; _hugTalkAt = Time.time + 9f;
                         SayIdle(CharacterType.Akipo, InRole(RoleMoment.HugStart, Time.time - _hugLastAt < 300f ? HugAgainLines : HugStartLines));
                         PetRustle(1f, 1f);   // her sleeves close around you
-                        Log.LogInfo("[LapHug] she hugs you");
+                        Found("hug"); Log.LogInfo("[LapHug] she hugs you");
                     }
                 }
             }

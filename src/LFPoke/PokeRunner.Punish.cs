@@ -39,7 +39,7 @@ namespace LFPoke
             var player = PlayerDriver.LocalPlayer;
             bool climbing = IsClimbing();
             Giantess g = AllGiantesses().FirstOrDefault(x => x.dialogue != null && x.dialogue.character == who);
-            Log.LogInfo($"[Punish] {who}: stomp{(shrink ? " + shrink" : "")}");
+            Found("punish"); Log.LogInfo($"[Punish] {who}: stomp{(shrink ? " + shrink" : "")}");
             if (g != null)
             {
                 try { g.expressionManager.eyeOverride.SetEvent("mad eyes"); g.expressionManager.mouthOverride.SetEvent("mad mouth"); } catch { }
@@ -94,7 +94,7 @@ namespace LFPoke
             }
             yield return new WaitForSeconds(2f);
             try { if (g != null) { g.expressionManager.eyeOverride.ClearEvent(); g.expressionManager.mouthOverride.ClearEvent(); } } catch { }
-            _punishing = false;
+            MoodFaceBack(g); _punishing = false;
         }
 
         private static readonly Lines.Line[] RedPunishLines =
@@ -198,7 +198,7 @@ namespace LFPoke
                 _shrinkBuff = new PlayerBuffTemplates.TemporaryShrinkBuff("lfpoke_punish_shrink", dur, Mathf.Clamp(_shrinkAmount.Value, 0.1f, 0.95f), increaseSpeed: false);
                 player.buffManager.AddBuff(_shrinkBuff);
                 player.playerSFX.PlayShrinkParticlesSFX();
-                Log.LogInfo($"[Punish] you are tiny for {dur:F0} s");
+                Found("punish"); Log.LogInfo($"[Punish] you are tiny for {dur:F0} s");
             }
             catch (Exception e) { Log.LogWarning("[Punish] shrink: " + e.Message); _shrunk = false; ShrunkNow = false; yield break; }
             // Tiny: the character controller's step height must shrink too, or Unity refuses to move you at all
@@ -356,7 +356,7 @@ namespace LFPoke
                 if (g.dialogue.character == CharacterType.RedTwin) red = g;
                 else if (g.dialogue.character == CharacterType.BlueTwin) blue = g;
             }
-            if (red == null || blue == null || cam == null) return;
+            if (red == null || blue == null || cam == null || TdAsleep(red) || TdAsleep(blue)) return;
             if (Sees(red, cam.transform.position) || Sees(blue, cam.transform.position)) return;
             var dm = DialogueManager.Instance;
             if (dm == null || dm.IsInProgress) return;
@@ -473,9 +473,10 @@ namespace LFPoke
             while (dm != null && dm.IsInProgress && Time.time < until) yield return null;
             if (g == null || dm == null || dm.IsInProgress) yield break;
             if (!_talkHidden.Value && !DialogueVisible(dm)) yield break;
+            if (TdAsleep(g) || NiAsleep(g)) yield break;   // asleep: she has noticed nothing
             dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, line.expression, line.key));
             _nextTalk = Time.time + _talkCooldown.Value;
-            Log.LogInfo($"[Jealous] {line.key}");
+            Found("jealous"); Log.LogInfo($"[Jealous] {line.key}");
         }
 
         private float _nextStrokeTalk, _nextWhyStop;
@@ -495,7 +496,7 @@ namespace LFPoke
             if (g == null || g.dialogue == null) yield break;
             float asked = Time.time;
             yield return new WaitForSeconds(6.3f + UnityEngine.Random.Range(0.3f, 1.2f));   // she dozes on a while before she notices
-            if (g == null || _strokeG != null || _wokenAt > asked) yield break;   // you went on (or poked her awake)
+            if (g == null || _strokeG != null || _wokenAt > asked || NiAsleep(g) || TdAsleep(g)) yield break;   // you went on (or poked her awake)
             _nextWhyStop = Time.time + 45f;
             var ex = g.expressionManager;
             try { ex.eyeOverride.SetBehaviour(ExpressionEnum.Sad); ex.mouthOverride.SetBehaviour(ExpressionEnum.Sad); _sadG = g; } catch { }
@@ -520,7 +521,7 @@ namespace LFPoke
             yield return new WaitForSeconds(6f);
             if (g != null && _strokeG != g && _dozeG == g)
             {
-                DozeFace(g, false);
+                DozeFace(g, false); if (NiAsleep(g) || TdAsleep(g)) yield break;
                 // she wakes to find you stopped: sad eyes
                 try
                 {
@@ -537,7 +538,7 @@ namespace LFPoke
         private IEnumerator SadEyesAfterStop(Giantess g)
         {
             yield return new WaitForSeconds(2.2f);
-            if (g == null || _strokeG == g || InGrace(g)) yield break;   // you went on
+            if (g == null || _strokeG == g || InGrace(g) || NiAsleep(g) || TdAsleep(g)) yield break;   // you went on (or she sleeps)
             try
             {
                 g.expressionManager.eyeOverride.SetEvent("sad eyes");
@@ -553,6 +554,7 @@ namespace LFPoke
 
         private void WakeUp(Giantess g)
         {
+            if (_niSleeps && g != null && g == _baG && _niWake == 0) _niWake = 1;   // asleep on the ground
             if (g == null || _dozeG != g) return;
             DozeFace(g, false);
             _leanBoost = 0f; _wokenAt = Time.time; _gentleSince = -1f;
@@ -622,6 +624,7 @@ namespace LFPoke
         private void Say(Giantess g, Lines.Line[] set, bool force)
         {
             if (!_talk.Value || set == null || set.Length == 0) return;
+            if (_niSleeps && g == _baG || TdAsleep(g)) return;   // asleep
             if (_kiss != KissPhase.None) return;   // her lips are busy: her face does the talking
             if (g.dialogue == null || Lines.For(g.dialogue.character) == null) return;
             var dm = DialogueManager.Instance;
@@ -644,7 +647,7 @@ namespace LFPoke
             for (int r = 0; r < 4 && RareLines.Contains(line.key) && UnityEngine.Random.value > 0.2f; r++) line = PickLine(g, set);
             dm.AddDialgoue(new DialogueExpressionAndText(g.dialogue.character, line.expression, line.key));
             // Lines that open a little Twins exchange in the game: sometimes the rest of it follows.
-            if (FollowUps.TryGetValue(line.key, out var fu) && UnityEngine.Random.value < fu.chance)
+            if (FollowUps.TryGetValue(line.key, out var fu) && UnityEngine.Random.value < fu.chance && !fu.lines.Any(f => TdAsleep(f.who)))
                 foreach (var f in fu.lines) dm.AddDialgoue(new DialogueExpressionAndText(f.who, f.e, f.key));
             // Red's "perfectly acceptable addiction" sometimes gets her own follow-up.
             if (line.key == "BLUETWIN_DIALOGUE_GROW_END_27_3_R" && UnityEngine.Random.value < 0.2f)

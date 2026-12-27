@@ -55,13 +55,16 @@ Stuck? There is a [spoiler cheat sheet](docs/SPOILERS.md) – but try to find th
   - *Akipo's hug:* face, eyes, mouth, headpat, chest. *Lap:* chest and tummy.
     *Foot massage:* soles only.
   - *Free roam in the lobby:* anything within arm's reach (Akipo is tall – her
-    legs and feet). With one of the game's perk you can also do extreme sports.
+    legs and feet). With one of the game's perks you can also do extreme sports.
 - **Sounds** come from the game itself: picking up food (face, legs), a gravel
   step (shoes), glass (her glasses), the cauldron "bloop" (chest, butt) and a
   grass rustle (headpat). The cauldron sound only loads after you have played a
   level once – the first time you return to the lobby, the mod records it
   silently on your own PC and uses it from then on.
-- She calms down by herself if you leave her alone for a few seconds.
+- She calms down by herself if you leave her alone, a little. The rest is up to you.
+- **Hints in the game:** in the lobby, look for the rose-coloured orb and the
+  notice board. The orb gives you a hint for what you have not found yet, and
+  explains what you have.
 
 Supports **LethalFantasy beta 1.0.3** (Akipo, Red twin, Blue twin).
 
@@ -78,21 +81,24 @@ fan-made mod and is not affiliated with or endorsed by the game's creator.
 ## Download
 
 Get the ready-to-use package from the [Releases](../../releases) page. It
-contains only `BepInEx\plugins\LFPoke\LFPoke.dll`, the BepInEx plugin.
+contains only `BepInEx\plugins\HandleWithCare\HandleWithCare.dll`, the BepInEx plugin.
 
 ## Installation
 
 1. Install **[BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (x64, 5.4.x)** into the LethalFantasy folder and start the game once.
 2. Unzip the package into the LethalFantasy folder (so the DLL ends up in
-   `<LethalFantasy>\BepInEx\plugins\LFPoke\`).
+   `<LethalFantasy>\BepInEx\plugins\HandleWithCare\`).
 3. Start the game, go to the lobby and let a character pick you up – or walk up
    to one.
 
 Optional: play one level and return to the lobby once, so the cauldron
 "bloop" gets recorded for chest pokes.
 
-Upgrading from 0.1/0.2: the old zone settings are no longer used and can be
-deleted from the config (or delete the whole config file to get a clean one).
+> **Updating from 0.10.0 or older?** The plugin has a new file and folder name.
+> If you want to keep the `sounds` folder (your own sounds and the recorded
+> ones), move it from `BepInEx\plugins\LFPoke\` to
+> `BepInEx\plugins\HandleWithCare\`. Then delete the old `LFPoke` folder.
+> Your settings are kept: `com.epicopy.lfpoke.cfg` keeps its name.
 
 ## Configuration
 
@@ -120,11 +126,10 @@ dotnet build src\LFPoke\LFPoke.csproj -c Release
 You can also pass the path directly:
 `dotnet build src\LFPoke\LFPoke.csproj -c Release -p:LethalFantasyDir="D:\Games\LethalFantasy"`
 
-The game's animation clips are not in this repository. Without them the mod
-builds and works, only the one pose that needs them stays off. To include them,
-make the bundle from the `manabound.bundle` of a
-[Manabound](https://github.com/EPIC3D/LethalFantasy-Manabound) release before
-building (needs Python with UnityPy):
+The animation bundles are not in this repository. Without them the mod builds,
+but the scenes that need them stay off. The crawl clips can be made from the
+`manabound.bundle` of a [Manabound](https://github.com/EPIC3D/LethalFantasy-Manabound)
+release before building (needs Python with UnityPy):
 `python -I assets\fours\make_bundle.py <manabound.bundle> assets\fours\hwc_fours.bundle`
 
 ### Repository layout
@@ -138,18 +143,23 @@ src/LFPoke/Lines.cs         Dialogue line keys per character and situation
 src/LFPoke/Personality.cs   Per-character tolerance and the game's affection
 src/LFPoke/ClipRecorder.cs  Records the cauldron sound once to a local WAV file
 src/LFPoke/Wav.cs           WAV writer
-assets/fours/make_bundle.py Makes the optional animation bundle
+assets/fours/make_bundle.py Makes the bundle with the crawl clips
+assets/fours/make_cradle.py Makes the bundle with the carrying pose
 docs/CONFIGURATION.md       All settings and custom sounds
 ```
 
 ## Notes
 
 - This is an unofficial fan mod and is not affiliated with the LethalFantasy developers.
-- **Game content in the DLL:** the released `LFPoke.dll` contains three of Akipo's
+- **Game content in the DLL:** the released `HandleWithCare.dll` contains three of Akipo's
   animation clips (*Crawl Start*, *Crawl Loop Fwd*, *Crawl Stop*), taken from the
   game's own alpha build. They are the intellectual property of the game's
   author, **LadyAlice**, and are **not** covered by this project's MIT license.
   They are not in this repository.
+- **Mixamo:** some of the everyday movements in the DLL (walking, sitting down,
+  waving and the like) are based on animations from [Mixamo](https://www.mixamo.com)
+  by Adobe, converted to her skeleton. They are part of the mod only, are **not**
+  covered by the MIT license, and are not in this repository.
 - No other game content is included or redistributed: no game, Unity, BepInEx or
   Harmony binaries, no game audio and no dialogue text. The mod only refers to
   the game's own lines and sounds by their internal names; the game shows and
@@ -157,7 +167,7 @@ docs/CONFIGURATION.md       All settings and custom sounds
 
 ## License
 
-[MIT](LICENSE), except for the game's animation clips in the released DLL (see Notes).
+[MIT](LICENSE), except for the animation clips in the released DLL (see Notes).
 
 ## Support
 

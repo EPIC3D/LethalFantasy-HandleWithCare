@@ -22,7 +22,11 @@ SOFTWARE.
 
 ---
 
-Exception: the animation clips "Crawl Start", "Crawl Loop Fwd" and "Crawl Stop"
-inside the released LFPoke.dll are taken from the LethalFantasy alpha build. They
-are the property of the game's author, LadyAlice, and are NOT licensed under the
-MIT license above.
+Exceptions: some animation clips inside the released HandleWithCare.dll are NOT
+licensed under the MIT license above:
+
+- "Crawl Start", "Crawl Loop Fwd" and "Crawl Stop" are taken from the
+  LethalFantasy alpha build. They are the property of the game's author, LadyAlice.
+- The clips in "hwc_tiny.bundle" are based on animations from Adobe Mixamo
+  (https://www.mixamo.com) and are subject to Adobe's terms. They are included as
+  a part of this mod only; do not extract or redistribute them on their own.

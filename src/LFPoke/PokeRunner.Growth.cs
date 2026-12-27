@@ -35,14 +35,14 @@ namespace LFPoke
             if (_destroyWhenGrown && FootClimberPerk())
                 foreach (var gg in BaseScale.Keys)
                     if (gg != null && !_hardened.Contains(gg) && IsGrown(gg)) { _hardened.Add(gg); HardenColliders(gg); }
-            bool climbing = player.footGrabbed;
+            bool climbing = player.footGrabbed || GpOn;   // (on her palm: the same)
             if (_wasClimbing && !climbing) _releasedAt = Time.time;
             _wasClimbing = climbing;
             if (!climbing && _releasedAt >= 0f && BaseScale.Keys.Any(IsGrowing)) _releasedAt = Time.time;   // wait until the growth is over
             if (climbing || _shrinking || _releasedAt < 0f || Time.time - _releasedAt < _shrinkDelay.Value) return;
             _releasedAt = -1f;
             foreach (var kv in BaseScale.ToList())
-                if (kv.Key != null && IsGrown(kv.Key)) { StartCoroutine(ShrinkBack(kv.Key, kv.Value)); break; }
+                if (kv.Key != null && IsGrown(kv.Key) && !StoneGrows(kv.Key)) { StartCoroutine(ShrinkBack(kv.Key, kv.Value)); break; }
         }
 
         /// <summary>The end-game "shrink" pieces: jump-turn-shrink animation, shrinking particles and sound; feet kept on the ground.</summary>
@@ -171,7 +171,7 @@ namespace LFPoke
 
         private bool CanAnimate(Giantess g)
         {
-            if (g == null || g.dialogue == null || g.dialogue.character != CharacterType.Akipo) return false;
+            if (g == null || g.dialogue == null || g.dialogue.character != CharacterType.Akipo || !(_baG is null) && _baG == g) return false;
             if (SetupManager.Instance == null || !SetupManager.Instance.isLobby) return false;
             if (Crawling.Contains(g) || _shrinking || IsGrown(g) || IsGrowing(g)) return false;
             return g.aiLogic != null && g.aiLogic.currentBehaviour is GiantessBehaviourStandIdle;
@@ -242,9 +242,10 @@ namespace LFPoke
                 up = Animator.StringToHash("Crouch Up"), idle = Animator.StringToHash("Idle");
             int target = anim.HasState(0, down) ? down : anim.HasState(0, crouching) ? crouching : 0;
             if (target == 0 || !anim.HasState(0, up)) { Log.LogInfo($"[Crouch] no crouch animation on {g.dialogue?.character}"); yield break; }
+            if (ShoesOffForPose(g)) { yield return null; if (!CanAnimate(g)) yield break; }   // her new foot rig settles for a frame
             var beh = g.aiLogic.currentBehaviour as GiantessBehaviourStandIdle;
             if (beh != null) beh.interruptTime = Time.time + 9999f;   // no idle fidget while she is down
-            Log.LogInfo($"[Crouch] {g.dialogue?.character} crouches down");
+            Log.LogInfo($"[Crouch] {g.dialogue?.character} crouches down"); StartCoroutine(DownThud(g, 0.25f));
             var feet = SnapFeet(g);
             Crawling.Add(g); CrawlSpot[g] = g.transform.position;
             try
@@ -518,7 +519,7 @@ namespace LFPoke
 
         private bool CanGrow(Giantess g)
         {
-            if (!_growEnabled.Value || g == null || !FootClimberPerk()) return false;
+            if (!_growEnabled.Value || g == null || !FootClimberPerk() || FoursGrown(g)) return false;
             if (g.dialogue == null || g.dialogue.character != CharacterType.Akipo) return false;
             UnlockLobbyGrowth(g);
             string why = g.growth == null ? "no growth component" : g.growth.disableGrowth ? "growth disabled by the game (scale cap / nutrition)" : g.scale >= MaxGrowScale(Meters(g) / Mathf.Max(g.scale, 0.0001f)) - 0.001f ? $"already {Meters(g):F0} m (max)" : null;
@@ -655,9 +656,9 @@ namespace LFPoke
             var player = PlayerDriver.LocalPlayer;
             if (player == null || player.footGrabbed) { _heldFoot = null; return; }
             bool aiming = AimedFoot != null && Time.frameCount - AimedFootFrame <= 2;
-            if (Input.GetKeyDown(KeyCode.E) && aiming) { _heldFoot = AimedFoot; _heldSince = Time.time; _heldPicked = false; }
+            if (EDown() && aiming) { _heldFoot = AimedFoot; _heldSince = Time.time; _heldPicked = false; }
             if (_heldFoot == null) return;
-            if (Input.GetKey(KeyCode.E))
+            if (EHeld())
             {
                 if (!_heldPicked && Time.time - _heldSince >= _holdSeconds.Value)
                 {
@@ -673,7 +674,7 @@ namespace LFPoke
             ClimbBypass = true;
             try
             {
-                if (foot.CanMainInteract(player)) { foot.OnMainInteract(player); Log.LogInfo("[Climb] climbing"); }
+                if (foot.CanMainInteract(player)) { foot.OnMainInteract(player); Found("climb"); Log.LogInfo("[Climb] climbing"); }
             }
             catch (Exception e) { Log.LogWarning("[Climb] " + e.Message); }
             finally { ClimbBypass = false; }
@@ -685,7 +686,7 @@ namespace LFPoke
             var player = PlayerDriver.LocalPlayer;
             var call = g.GetComponentInChildren<CallGiantess>();
             if (player == null || call == null) { Log.LogInfo("[Pickup] no call interaction found"); return; }
-            if (IsGrown(g)) { Log.LogInfo("[Pickup] she is grown – no pickup until she is back to normal"); return; }
+            if (IsGrown(g)) { GpStart(g); return; }   // (the game's own would break the lobby: ours)
             if (Crawling.Contains(g)) { Log.LogInfo("[Pickup] she is busy (crouching / stomping) – no pickup now"); return; }
             LetClimbWinPaused = true;   // our own pickup must not step aside for climbing
             try
@@ -716,7 +717,7 @@ namespace LFPoke
         /// <summary>Lobby, nobody holds you: every character is touchable within arm's reach.</summary>
         private void MarkFreeRoam()
         {
-            if (!_freeEnabled.Value) return;
+            if (!_freeEnabled.Value || TinyInArms) return;   // (your arms are full)
             var setup = SetupManager.Instance;
             if (setup == null || !setup.isLobby) return;
             int frame = Time.frameCount;
@@ -846,7 +847,7 @@ namespace LFPoke
             string n = (h.renderer ?? "").ToLowerInvariant();
             // Her leg meshes ("leg ...") are skin with the footwear painted on: socks/tabi/shoes cover the foot only,
             // stockings cover the leg up to a band on the thigh.
-            if (n.StartsWith("leg"))
+            if (n.StartsWith("leg", System.StringComparison.Ordinal))
             {
                 // what she wears on her legs (the game's skin variation: socks, tabi, stockings are painted on)
                 SkinType sk = SkinType.Bare;

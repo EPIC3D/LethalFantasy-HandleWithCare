@@ -163,14 +163,18 @@ namespace LFPoke
                 var a = g.animator; var hips = a.GetBoneTransform(HumanBodyBones.Hips); var chest = a.GetBoneTransform(HumanBodyBones.Chest) ?? a.GetBoneTransform(HumanBodyBones.Spine);
                 if (hips == null || chest == null) return false;
                 Vector3 up = (chest.position - hips.position); float h = Vector3.Dot(p - hips.position, up.normalized);
-                return Vector3.Dot(p - hips.position, g.transform.forward) > 0f && h > -0.1f * up.magnitude && h < up.magnitude * 1.05f;
+                return BellySide(g, hips, up, p) && h > -0.1f * up.magnitude && h < up.magnitude * 1.05f;
             }
             catch { return false; }
         }
 
+        /// <summary>On the side her belly is on, whichever way her body lies (on all fours it faces the ground, and her back is up).</summary>
+        private static bool BellySide(Giantess g, Transform hips, Vector3 spine, Vector3 p) => Vector3.Dot(p - hips.position, Vector3.Cross(g.transform.right, spine)) > 0f;
+
         private void BodyEnjoy(Giantess g, bool butt, bool chest = false)
         {
             if (g == null) return;
+            if (BdTickled(g)) { BdLaugh(g); return; }
             // Her butt is off limits: stroking it annoys her like a poke would.
             if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
             var pp = Personality.For(g.dialogue != null ? g.dialogue.character : CharacterType.None, m.affection);
@@ -226,6 +230,7 @@ namespace LFPoke
 
         private void FootEnjoy(Giantess g)
         {
+            if (BdTickled(g)) { BdLaugh(g); return; }
             if (!_moods.TryGetValue(g, out var m)) _moods[g] = m = new Mood();
             var pp = Personality.For(g.dialogue != null ? g.dialogue.character : CharacterType.None);
             _sootheCh = g.dialogue != null ? g.dialogue.character : CharacterType.None; Soothe(m, pp.patCalm * (_patCalm.Value / 3f) * SoothePace * 0.5f, _strokeLeg ? Spot.Leg : Spot.Foot);
@@ -444,7 +449,7 @@ namespace LFPoke
         /// <summary>A poke on her leg; on her thigh while you climb her it fills her growth bar.</summary>
         private void LegPoke(Giantess g)
         {
-            MarkBusy(g); WakeUp(g);
+            MarkBusy(g); if (!NiAsleep(g)) WakeUp(g);
             Poke(g, false, leg: true);   // (only gentle strokes on her thigh make her grow)
         }
 
@@ -533,7 +538,7 @@ namespace LFPoke
 
         private void OpenMouthScene(Giantess g)
         {
-            _mouthG = g; _mouthOpen = true; _mouthJoked = false; _mouthOpenedAt = Time.time; _mouthFullAt = -1f;
+            _mouthG = g; _mouthOpen = true; _mouthOpenedAt = Time.time; _mouthFullAt = -1f;
             try { g.expressionManager.mouthOverride.ClearEvent(); g.expressionManager.mouthOverride.SetBehaviour(OpenMouthExpr(g)); } catch { }
             try { g.expressionManager.eyeOverride.SetBehaviour(ExpressionEnum.Smug); } catch { }
             if (_breathOn.Value) PlayOptional(BreathKey);   // sounds/breath: her warm breath as she opens up (only if the folder has files)
@@ -853,7 +858,7 @@ namespace LFPoke
         // Small head gestures while your hand hovers over her:
         //  - after an eye poke, near her eyes: a gentle lean back and a slow "no, no"
         //  - annoyed (level 2+) anywhere but her head: a slow "no, no"
-        //  - over her head after recent headpats (and not cross): a little "yes" nod – she'd like more
+        //  - over her head after recent headpats (and not cross): two short "yes" nods – she'd like more
         private float _gLean, _gNo, _gYes;
 
         private enum Spot { Face, Eye, Mouth, Chest, Butt, Leg, Foot, Tummy, Head }
@@ -874,7 +879,8 @@ namespace LFPoke
         }
 
         private const float YesWaitSeconds = 3.5f;   // she waits a while for your hand before she nods "yes, please"
-        private float _yesHover;
+        private float _yesHover, _yesNodAt = -99f; private bool _yesWas;
+        private const float YesNod = 6f, YesNodSeconds = 1.4f;   // degrees
         private const float GestureSeconds = 4f;   // about two or three shakes / nods
         private Giantess _gestOnG; private int _gestSpot = -1; private float _gestTime, _spotHold; private bool _gestSpoke;
         private static readonly Dictionary<CharacterType, (string key, DialogueExpression e)[]> GestureNoLines = new Dictionary<CharacterType, (string, DialogueExpression)[]>
@@ -951,8 +957,8 @@ namespace LFPoke
         private void ApplyWary()
         {
             // only hovering (not while you stroke): the gestures are about what she expects from your hand
-            Giantess hover = _strokeG == null ? _pokeCenterG : null;
-            if (hover != null && Plugin_Active.Poses.TryGetValue(hover, out Pose wp0) && wp0 == Pose.Free) hover = null;   // free roam: no wary lean / head gestures
+            Giantess hover = _strokeG == null ? _pokeCenterG : null; bool roam = false;
+            if (hover != null && Plugin_Active.Poses.TryGetValue(hover, out Pose wp0) && wp0 == Pose.Free) { roam = true; if (!RoamNoAllowed(hover)) hover = null; }   // free roam: shakes and nods, no wary lean
             BodyPart part = hover != null ? _pokePart : BodyPart.None;
             bool lean = false, no = false, yes = false;
             Mood m = null;
@@ -967,6 +973,7 @@ namespace LFPoke
                 if (no) m.noShown.Add(sp);
                 lean = no && part == BodyPart.Eye;
                 bool craved = CravedSpot(hover.dialogue != null ? hover.dialogue.character : CharacterType.None) == (Spot)sp;
+                if (roam) lean = false;
                 bool wait = !no && (likedHere || craved) && lvl <= 1;   // a spot she craves: she asks for it even before you've touched it
                 _yesHover = wait && (hover == _waryG || _waryG == null) ? _yesHover + Time.deltaTime : 0f;
                 yes = _yesHover > (craved ? YesWaitSeconds * 0.5f : YesWaitSeconds);
@@ -975,6 +982,7 @@ namespace LFPoke
             // never forever: a few shakes / nods, then she stops (until your hand moves to another spot)
             int spotKey = hover == null ? -1 : (int)SpotOf(part) + (part == BodyPart.Head ? 100 : 0);
             if (hover != _gestOnG || spotKey != _gestSpot) { _gestOnG = hover; _gestSpot = spotKey; _gestTime = 0f; _spotHold = 0f; _gestSpoke = false; }
+            if (roam && (no || yes) && _gestTime <= 0f && Time.time < (no ? _roamNoQuiet : _roamYesQuiet)) { _gestTime = GestureSeconds + 0.01f; _gestSpoke = true; }   // (walking about, your view wanders over her all the time: not each time anew)
             if (no || yes) _gestTime += Time.deltaTime;
             // ...and if you just keep your hand there: she says something
             if (_gestTime > GestureSeconds && !_gestSpoke && hover != null && (no || yes))
@@ -985,17 +993,24 @@ namespace LFPoke
                     _gestSpoke = true;
                     var ch = hover.dialogue != null ? hover.dialogue.character : CharacterType.None;
                     if ((no ? GestureNoLines : GestureYesLines).TryGetValue(ch, out var lines)) { SayIdle(ch, lines); Log.LogInfo($"[Gesture] {ch}: {(no ? "warning" : "impatient")}"); }
-                    _replyG = hover; _replyNo = no; _replyAt = Time.time; _replyTalkUntil = 0f;   // with the line: a head tilt (yes) / eyes to the sky (no)
+                    if (!roam) _replyG = hover;
+                    _replyNo = no; _replyAt = Time.time; _replyTalkUntil = 0f;   // with the line: a head tilt (yes) / eyes to the sky (no)
                 }
             }
+            if (roam && (no || yes) && _gestTime > GestureSeconds && !_gestSpoke) { if (no) _roamNoQuiet = Time.time + RoamNoQuiet; else _roamYesQuiet = Time.time + RoamNoQuiet; }
             if (_gestTime > GestureSeconds) { no = false; yes = false; }
             bool any = lean || no || yes;
             if (any && hover != _waryG && _gLean + _gNo + _gYes <= 0f) _waryG = hover;
             if (hover != _waryG) lean = no = yes = false;   // ease off the other one first
+            if (no) ArgueNo(_waryG);
+            bool insists = Arguing();   // you nod against her "no" (PokeRunner.Argue.cs): she goes on, wherever your hand is now
+            if (insists && (_waryG == null || _waryG == _argG)) { _waryG = hover = _argG; no = true; lean = yes = false; _moods.TryGetValue(hover, out m); }
             _gLean = Mathf.MoveTowards(_gLean, lean ? 1f : 0f, Time.deltaTime * (lean ? 0.8f : 0.5f));
             _gNo = Mathf.MoveTowards(_gNo, no ? 1f : 0f, Time.deltaTime * 0.6f);
+            if (yes && !_yesWas) _yesNodAt = Time.time;
+            _yesWas = yes;
             _gYes = Mathf.MoveTowards(_gYes, yes ? 1f : 0f, Time.deltaTime * 0.6f);
-            if (_gLean + _gNo + _gYes <= 0f) { _waryG = null; return; }
+            if (_gLean + _gNo + _gYes <= 0f) { _waryG = null; _argW = 0f; return; }
             if (_waryG == null) return;
             // "no, no" is never said with a smile
             if (no && m != null && hover == _waryG)
@@ -1016,16 +1031,20 @@ namespace LFPoke
                 Vector3 toCam = (cam.transform.position - head.position).normalized;
                 Vector3 backAxis = Vector3.Cross(toCam, up);
                 bool hasBack = backAxis.sqrMagnitude > 1e-6f; if (hasBack) backAxis.Normalize();
-                float kl = Mathf.SmoothStep(0f, 1f, _gLean), kn = Mathf.SmoothStep(0f, 1f, _gNo), ky = Mathf.SmoothStep(0f, 1f, _gYes);
-                float t = Time.time;
+                float kl = Mathf.SmoothStep(0f, 1f, _gLean), kn = Mathf.SmoothStep(0f, 1f, _gNo);
                 // lean: a gentle little lean back, away from your finger
                 float backDeg = 6f * kl;
-                // yes: a small nod toward you (down and up, never past upright)
-                backDeg -= 3f * ky * 0.5f * (1f - Mathf.Cos(t * Mathf.PI * 2f * 0.8f));
+                // yes: two short nods toward you, the second one smaller (down and up, never past upright)
+                float ye = (Time.time - _yesNodAt) / YesNodSeconds;
+                if (ye < 1f) backDeg -= YesNod * (ye < 0.5f ? 1f : 0.7f) * 0.5f * (1f - Mathf.Cos(ye * Mathf.PI * 4f));
                 // no: a slow shake from side to side
-                float yaw = -_warySide * 3f * kl + 4f * kn * Mathf.Sin(t * Mathf.PI * 2f * 0.6f);
+                float yaw = -_warySide * 3f * kl;
+                float shake = _noShakeNow = NoShake(kn, insists);
+                yaw += shake;
                 Quaternion back = hasBack ? Quaternion.AngleAxis(backDeg, backAxis) : Quaternion.identity;
-                head.rotation = back * Quaternion.AngleAxis(yaw, up) * head.rotation;
+                Quaternion turned = back * Quaternion.AngleAxis(yaw, up) * head.rotation;
+                if (neck != null && _argW > 0f) neck.rotation = Quaternion.AngleAxis(shake * 0.3f * _argW, up) * neck.rotation;   // a big shake takes the neck along
+                head.rotation = turned;
                 if (neck != null && hasBack && kl > 0f) neck.rotation = Quaternion.AngleAxis(2f * kl, backAxis) * neck.rotation;
             }
             catch { }
