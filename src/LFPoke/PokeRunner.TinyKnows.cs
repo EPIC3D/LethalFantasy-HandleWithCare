@@ -19,7 +19,7 @@ namespace LFPoke
         private void KnReset() { LoveEnd(); _knGiven.Clear(); _knYours = false; _knNext = _knSoft = _knPat = 0f; _dpThen = _knWant = _knOne = _knLast = _knAsk = Potion.None; _knAsks = 0; _knLine = null; _knLastAt = -999f; }
 
         // ---------------------------------------------------------------- what she remembers
-        private static string KnFile => Path.Combine(BepInEx.Paths.ConfigPath, "com.epicopy.lfpoke.potions.txt");
+        private static string _knFile; private static string KnFile => _knFile ??= Settings.PathOf(".potions.txt");
         private static void KnRead()
         {
             if (_knRead) return; _knRead = true; var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -79,7 +79,7 @@ namespace LFPoke
         {
             float now = Time.time; _knNext = now + KnRest; bool yours = _knYours; _knYours = false; _knSelf = !yours; _knHand = yours; if (k == Potion.Love || k == Potion.Surprise) _knLoveHers = !yours || KnKnows(k); _knWant = Potion.None; if (yours) { if (!KnLoves(k)) _knGiven.Add(now); return; }
             // she helped herself: and now a second one that goes with it?
-            bool plan = _knOne == k; _knOne = Potion.None; if (!KnKnows(k) || !plan && Random.value > 0.6f) return;
+            bool plan = _knOne == k; _knOne = Potion.None; if (Tall || !KnKnows(k) || !plan && Random.value > 0.6f) return;   // (3 m tall one is enough)
             var with = KnPairs.Where(p => p.one == k && KnKnows(p.two) && KnLikes(p.two) >= 0f).ToList(); if (with.Count == 0) return;
             _knWant = with[Random.Range(0, with.Count)].two; _knWantTill = now + 60f; _knLook = now + 2f; Log.LogInfo($"[Knows] and one more on top of {k}: {_knWant}");
         }
@@ -142,6 +142,7 @@ namespace LFPoke
                 float fond = 0.5f * AffectionOf(CharacterType.Akipo) + 0.17f * _knSoft - 0.35f * MoodLevel(g), need = 0.4f - 0.2f * KnLikes(k);
                 if (fond < need)
                 {
+                    if (_knAsks < 3 && KnLikes(k) <= -0.8f && Random.value < (_knAsks == 1 ? 0.25f : 0.65f) && HtTossTry(g, KnNo(k))) { Log.LogInfo($"[Knows] no, thank you: {k}, offer {_knAsks}"); return false; }
                     if (_knAsks < 3) { KnRefuse(g, KnNo(k), $"{k}, offer {_knAsks}; fond {fond:0.00}, needs {need:0.00}"); return false; }
                     if (fond < need - 0.3f) { KnRefuse(g, KnNo(k), $"{k}, offer {_knAsks}; fond only {fond:0.00}, needs {need:0.00}", true); return false; }   // (fond enough of you: she gives in; else a push)
                     _knLine = One(Random.value < 0.5f ? "AKIPO_DIALOGUE_GROW_END_36_1" : "AKIPO_DIALOGUE_STATUE_WARNING_REPEAT_2_2", DialogueExpression.Smile); Log.LogInfo($"[Knows] {k}: you ask again and again, she gives in");   // Okay, this has to be the last time / But this is the last time, probably
@@ -156,13 +157,13 @@ namespace LFPoke
         {
             push &= !_siOn && _szMul == 1f && !TinyInArms && !_youSmall; _knNoAt = Time.time + (push ? 6f : 2.5f); Log.LogInfo("[Knows] no, thank you: " + why); SayIdle(CharacterType.Akipo, lines, true);
             if (push) { _knAsks = 0; TinyLifeEnd(); _tlRun = StartCoroutine(PushRun(g)); return; }
-            if (!_siOn && _szMul == 1f) { TinyLifeEnd(); TinyGesture(g, "hwc_dismiss", ExpressionEnum.Serious, ExpressionEnum.MouthI, faceYou: true); }
+            if (!_siOn && _szMul == 1f) { TinyLifeEnd(); TinyGesture(g, MoNo(), ExpressionEnum.Serious, ExpressionEnum.MouthI, faceYou: true); }
             TinySmile(ExpressionEnum.Serious, ExpressionEnum.MouthI, 2.5f); TinyShake(1.3f, 2f);
         }
 
         // ---------------------------------------------------------------- left to herself
         /// <summary>Before she looks round: something she likes this time, or something new?</summary>
-        private void KnChoose() { int known = 0; for (int i = 1; i < _knCount.Length; i++) if (KnKnows((Potion)i)) known++; _knFond = known >= 2 && Random.value < 0.65f; _knOne = Potion.None; if (KnWanting || !_knFond || Random.value > 0.6f) return;
+        private void KnChoose() { int known = 0; for (int i = 1; i < _knCount.Length; i++) if (KnKnows((Potion)i)) known++; _knFond = known >= 2 && Random.value < 0.65f; _knOne = Potion.None; if (KnWanting || Tall || !_knFond || Random.value > 0.6f) return;
             var both = KnPairs.Where(p => KnKnows(p.one) && KnKnows(p.two) && KnLikes(p.one) >= 0f && KnLikes(p.two) >= 0f).ToList(); if (both.Count > 0) { _knOne = both[Random.Range(0, both.Count)].one; Log.LogInfo($"[Knows] she feels like two of them, {_knOne} first"); }
         }
 
@@ -170,6 +171,7 @@ namespace LFPoke
         private float KnUrge(string name)
         {
             var k = PotionIn(name); if (KnWanting) return k == _knWant ? 0f : -99f;
+            if (Tall && k == Potion.Grow) return -99f;   // (or she would stay big for ever)
             if (k == Potion.None) return 0f; if (!KnKnows(k)) return _knFond ? 0f : 4f;
             if (k == _knOne) return 20f; float likes = KnLikes(k); return likes < 0f ? -99f : _knFond ? 2f + 3f * likes : likes;
         }

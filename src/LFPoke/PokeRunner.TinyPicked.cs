@@ -40,7 +40,7 @@ namespace LFPoke
             {
                 if (IsTwinGts(x) && x.animator != null) near |= ThighDistance(x, g.GetPosition()) < PickReach * HipUnit(x);
                 if (!TwinFree(x) || FeetBusy(x) || !TinyPickOk(x)) continue;
-                float d = ThighDistance(x, g.GetPosition()) / HipUnit(x); if (d < best) { best = d; who = x; }
+                float d = ThighDistance(x, g.GetPosition()) / HipUnit(x); if (d < best && !TmWall(g.GetPosition(), new Vector3(x.GetPosition().x, g.GetPosition().y + 1f, x.GetPosition().z))) { best = d; who = x; }
             }
             if (who == null) { if (!near || Time.time > _rpWantAt + 30f) _rpWantAt = -1f; return; }
             TinyPickStart(who);
@@ -52,7 +52,7 @@ namespace LFPoke
         private bool TinyCurious(Giantess g, Camera cam, bool talk)
         {
             float now = Time.time; if (_tcNext < 0f) _tcNext = now + 20f;
-            if (talk || TmBusy || now < _tcNext || now < _rpNext || _rpWantAt >= 0f || _tlKissAt >= 0f || InputTaken || _tmFollow && now - _siSince < 5f || Flat(cam.transform.position - g.GetPosition()).magnitude > 25f) return false;   // (following you: only while you stay)
+            if (talk || TmBusy || OwnSeenTwins || now < _tcNext || now < _rpNext || _rpWantAt >= 0f || _tlKissAt >= 0f || InputTaken || _tmFollow && now - _siSince < 5f || Flat(cam.transform.position - g.GetPosition()).magnitude > 25f) return false;   // (following you: only while you stay)
             _tcNext = now + 15f; Vector3 at = g.GetPosition(); at.y = TmFloor(at, at.y + 0.3f); Giantess who = null; Vector3 spot = default; float best = float.MaxValue; int near = 0;
             foreach (var x in AllGiantesses())
             {
@@ -66,7 +66,7 @@ namespace LFPoke
                     foreach (float r in new[] { 0.35f, 0.5f, 0.65f })
                     {
                         Vector3 p = mid + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (r * u); p.y = TmFloor(p, at.y + 1f);
-                        float far = Flat(p - at).magnitude, thigh = ThighDistance(x, p) / u; if (thigh > PickReach * 0.85f || thigh < 0.2f || far >= best || Mathf.Abs(p.y - at.y) > 1.5f) continue;
+                        float far = Flat(p - at).magnitude, thigh = ThighDistance(x, p) / u; if (thigh > PickReach * 0.85f || thigh < 0.2f || far >= best || Mathf.Abs(p.y - at.y) > 1.5f || TmWall(p, new Vector3(mid.x, p.y + 1f, mid.z))) continue;
                         Vector3 q = p; TmAround(g, ref q, 1f); if ((q - p).magnitude > 0.05f || !TmClear(g, p + Flat(p - mid).normalized * 0.8f, p)) continue;   // room to stand there
                         best = far; who = x; spot = p;
                     }
@@ -80,7 +80,7 @@ namespace LFPoke
             }
             if (who == null) { if (_debug.Value) Log.LogInfo(near > 0 ? "[Tiny] curious, but no place to stand by the twins" : "[Tiny] curious, but no free twin near"); return false; }
             way.Add(spot);
-            Log.LogInfo($"[Tiny] curious: she walks up to {who.dialogue.character}, {best:0.0} m, {way.Count - 1} corners"); _tcNext = now + 90f; _tgIdle = false;
+            Log.LogInfo($"[Tiny] curious: she walks up to {who.dialogue.character}, {best:0.0} m, {way.Count - 1} corners"); _tcNext = now + 300f; _tgIdle = false;
             _tlRun = StartCoroutine(TinyCuriousRun(g, who, way)); return true;
         }
 

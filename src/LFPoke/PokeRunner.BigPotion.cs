@@ -13,7 +13,7 @@ namespace LFPoke
     {
         private Giantess _bdG; private Potion _bdKind, _bdMore; private int _bdMuch = 1, _bdMoreMuch;   // (how many bottles of each were in it)
         private float _bdAt, _bdGiveUp, _bdTickle, _bdGlow, _bdRain, _bdLove, _bdSleepy, _bdBrisk, _bdHic, _bdGrow, _bdNext, _bdHicNext, _bdHeart, _bdLaughAt = -9f, _bdLaughSay, _bdSpark, _bdFaceTill, _bdGlowK, _bdGlowT, _bdNoAt = -1f, _bdHicAt = -1f, _bdSnAt = -1f, _bdRocket, _bdNod;
-        private bool _bdTall, _bdFace, _bdFollow, _bdBlown, _bdUp; private System.Action _dBigPose; private ParticleSystem _bdPs; private const float BdSeconds = 90f;
+        private bool _bdTall, _bdFace, _bdFollow, _bdBlown, _bdUp; private System.Action _dBigPose; private ParticleSystem _bdPs; private const float BdSeconds = 90f, BdYawn = 11f;   // (BdYawn: how long one yawn takes; the pause counts from its end, or she would yawn without a break and never lie down)
 
         internal bool BdLoves(Giantess g) => !(_bdG is null) && g != null && _bdG == g && Time.time < _bdLove;
         private static (string, DialogueExpression)[] BdL(params (string, DialogueExpression)[] l) { for (int i = 0; i < l.Length; i++) l[i].Item1 = "AKIPO_DIALOGUE_" + l[i].Item1; return l; }
@@ -74,10 +74,10 @@ namespace LFPoke
             }
             else if (_bdLove > 0f) { _bdLove = 0f; Log.LogInfo("[Brew] in love no longer"); if (!_blHeld && !NiAsleep(g)) SayIdle(CharacterType.Akipo, BdL(("EVENT_FMASSAGE_IDLE_LOWTENSION_1", DialogueExpression.Embarrased)), true); }   // I'm okay, but I will admit you're making me a little embarrassed…
             BlTick(g, pl, now);
-            // ---- brisk: about with you
-            if (now < _bdBrisk && !_blHeld || BlFollows) BdAfterYou(g); else if (_bdFollow) { _bdFollow = false; if (_followG == g) { _followG = null; (g.aiLogic.currentBehaviour as LobbyWalk)?.Halt(); } }
+            // ---- in love: after you. (Brisk: she hops about by herself, PokeRunner.JumpStomp.cs)
+            if (BlFollows) BdAfterYou(g); else if (_bdFollow) { _bdFollow = false; if (_followG == g) { _followG = null; (g.aiLogic.currentBehaviour as LobbyWalk)?.Halt(); } }
             // ---- sleepy
-            if (now < _bdSleepy) { if (calm && !_bdFace && !(_bdFaceTill > now)) BdFace(ExpressionEnum.Happy, ExpressionEnum.MouthI, 1.5f); if (now > _bdNext && calm && BdIdle(g)) { _bdNext = now + Random.Range(18f, 28f) / Much(Potion.Sleepy); StartCoroutine(BdGesture(g, "hwc_yawn", ExpressionEnum.Happy, ExpressionEnum.MouthA)); } }
+            if (now < _bdSleepy) { if (calm && !_bdFace && !(_bdFaceTill > now)) BdFace(ExpressionEnum.Happy, ExpressionEnum.MouthI, 1.5f); if (now > _bdNext && calm && BdIdle(g)) { _bdNext = now + BdYawn + Random.Range(12f, 20f); StartCoroutine(BdGesture(g, "hwc_yawn", ExpressionEnum.Happy, ExpressionEnum.MouthA)); } }
             // ---- ticklish
             if (now < _bdTickle && _kneadG == g && _kneadW > 0f && now > _bdLaughAt + 1f) BdLaugh(g);
             if (now < _bdTickle && calm && !BdShows(g)) BdFace(ExpressionEnum.Happy, ExpressionEnum.MouthA, 0.6f);
@@ -88,7 +88,7 @@ namespace LFPoke
                 _bdHicNext = now + Random.Range(2.5f, 5.5f) / Much(Potion.Hiccup); _bdHicAt = now; if (!GpOn) BdFace(ExpressionEnum.Shock, ExpressionEnum.MouthO, 0.7f); FunSound(g, ref _hicClip, GameHic, (_hicGame ? 1.15f : 0.75f) * Random.Range(0.95f, 1.08f));
                 if (Flat(pl.transform.position - g.GetPosition()).magnitude < 2f * u) { CameraShake.Shake(0.3f * Mathf.Sqrt(Much(Potion.Hiccup)), 0.18f); Sig("Jolt", 0.25f); PlayGameSoundPitch(SoundType.GiantessStepInteractionLvl1, 1.5f, 0.7f); }
             }
-            BdSneeze(g, pl, head, u, now); DanceTick(g, pl);
+            BdSneeze(g, pl, head, u, now); JsTick(g, pl, u, now); DanceTick(g, pl);
             // ---- light
             if (now < _bdRain || _hairK > 0f && _hairG == g) RainbowHair(g);
             if (now < _bdRain && now < _bdGlow && now > _bdRocket) { _bdRocket = now + Random.Range(0.6f, 1.5f); Found("fireworks"); StartCoroutine(MixRocket(g)); }
@@ -130,7 +130,7 @@ namespace LFPoke
                     SayIdle(A, BdL(("TITLE_RANDOM_13_1", DialogueExpression.Shocked)), true); _stoneUp = false; _stoneOpen = true; TinyWish(true); _bdTall = Much(k) < 2; break;   // (two bottles: small Akipo's own size, and that stays till midnight)   // Oh my goodness!
                 case Potion.Love: _bdLove = now + BdSeconds; _blSpeaks = now + 14f;
                     SayIdle(A, BdL(("GROW_END_66_1", DialogueExpression.Embarrased)), true); SayIdle(A, BdL(("GROW_END_66_2", DialogueExpression.Embarrased)), true); SayIdle(A, BdL(("GROW_END_66_3", DialogueExpression.Smug)), true); break;   // My heart is really beating! / I can't tell… if it's because of the magic… / Or because you were watching…
-                case Potion.Sleepy: _bdSleepy = now + BdSeconds; _niNo = now + 5f; _niWhy = null; _bdNext = now + 0.5f; SayIdle(A, BdL(("LEVELSTART_DUSK_FIRST_1_2", DialogueExpression.Smile)), true); break;   // But I'm not tired if you're not
+                case Potion.Sleepy: _bdSleepy = now + BdSeconds; _niFrom = now; _niNo = now + 5f; _niWhy = null; _bdNext = now + 0.5f; SayIdle(A, BdL(("LEVELSTART_DUSK_FIRST_1_2", DialogueExpression.Smile)), true); break;   // But I'm not tired if you're not
                 case Potion.Tickle: _bdTickle = now + 60f; _bdLaughAt = now; _bdLaughSay = now + 5f; SayIdle(A, BdL(("GROW_END_31_1", DialogueExpression.Happy), ("WALKING_ACCIDENT_STOMP_1", DialogueExpression.Happy)), true); break;   // Hehe, that tickles / What an odd tickle…
                 case Potion.Glow: _bdGlow = now + BdSeconds; SayIdle(A, BdL(("GROW_END_15_1", DialogueExpression.Glowing), ("RECOIL_START_4", DialogueExpression.Smile)), true); break;   // Oh wow… that tingling sensation… / What a pretty glow…
                 case Potion.Rainbow: _bdRain = _poRain = now + BdSeconds; SayIdle(A, BdL(("GROW_START1_10", DialogueExpression.Glowing)), true); break;

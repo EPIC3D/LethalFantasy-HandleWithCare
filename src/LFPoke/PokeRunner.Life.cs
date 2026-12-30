@@ -62,7 +62,7 @@ namespace LFPoke
 
         private void UpdateLife()
         {
-            MuffledInside = InLobbyNow && ((_bounceG != null && BounceStuck) || (_nestOn && _nestW > 0.5f) || (_eating && _blackout > 0.8f));   // inside her: muffled (TTS + game)
+            MuffledInside = InLobbyNow && ((_bounceG != null && BounceStuck) || _nestDark > 0.8f || (_eating && _blackout > 0.8f));   // inside her: muffled (TTS + game)
             TextFade(); EyeTryKey();
             if (!InLobbyNow) { ClearLife(); NestReset(); BounceOff(); _rude.Clear(); return; }
             Safe("growl", _dGrowlTremble ??= GrowlTremble); Safe("tuck", _dTummyTuck ??= TummyTuck); Safe("listen", _dListenHold ??= ListenHold); Safe("nest", _dUpdateNest ??= UpdateNest); Safe("launch", _dUpdateLaunch ??= UpdateLaunch); Safe("bounce", _dUpdateBounce ??= UpdateBounce); Safe("crotch", _dWatchCrotchTouch ??= WatchCrotchTouch); Safe("chatter", _dStopChatter ??= StopChatter);

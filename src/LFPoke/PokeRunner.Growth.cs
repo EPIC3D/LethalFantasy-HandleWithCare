@@ -45,11 +45,14 @@ namespace LFPoke
                 if (kv.Key != null && IsGrown(kv.Key) && !StoneGrows(kv.Key)) { StartCoroutine(ShrinkBack(kv.Key, kv.Value)); break; }
         }
 
+        /// <summary>While she shrinks: no growth. (Every change of size works the game's growth bar out anew, in the lobby to nothing: a bar of 0 counts as full, and the game's growth would start over the jump.)</summary>
+        private static void NoSpurt(Giantess g) { if (g.growth != null) { g.growth.reachedScaleCap = true; g.growth.growthCharge = -1f; } }
+
         /// <summary>The end-game "shrink" pieces: jump-turn-shrink animation, shrinking particles and sound; feet kept on the ground.</summary>
         private IEnumerator ShrinkBack(Giantess g, float baseScale)
         {
             _shrinking = true;
-            float start = g.scale;
+            float start = g.scale; NoSpurt(g);
             Log.LogInfo($"[Grow] {g.dialogue?.character} shrinks back {Meters(g):F0} m -> {baseScale * 30f:F0} m");
             try { g.sfxManager?.shrinkingParticleSystem?.Play(); } catch { }
             try { g.sfxManager?.growthStartAudioSource?.PlayAudioOneshot(); } catch { }
@@ -83,7 +86,7 @@ namespace LFPoke
                     g.transform.rotation = Quaternion.Slerp(startRot, pose.rot, k);
                 }
                 try { g.UpdateScale(); PlaceFeet(g, feet); } catch { }
-                yield return null;
+                NoSpurt(g); yield return null;
             }
             if (g != null)
             {

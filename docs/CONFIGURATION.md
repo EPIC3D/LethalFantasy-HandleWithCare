@@ -1,6 +1,7 @@
 # Configuration
 
-Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cfg`
+Everything can be tuned in `<LethalFantasy>\BepInEx\config\HandleWithCare.cfg`
+(up to 0.11.0: `com.epicopy.lfpoke.cfg`; the mod renames it by itself)
 (created on the first start). The game reads it at startup, so restart the game after a change.
 
 ## Settings
@@ -82,6 +83,7 @@ Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cf
 | Lobby | `NoticeBoard` / `Books` | `true` / `true` | There is something to read in the village |
 | Lobby | `Stone` | `true` | The glowing stone is not only decoration |
 | Lobby | `Rest` / `TwinsDoze` | `true` / `true` | Everybody gets tired |
+| Lobby | `OwnWay` | `true` | Akipo at her usual size, called away from her own place and left to herself: she looks about, takes a few steps, comes over to you, and goes home by herself after a while |
 | Lobby | `ShoesOffForPoses` | `true` | Akipo takes her shoes off for the poses that are made for bare feet |
 | Lobby | `HousesGrowBack` | `true` | Broken houses grow back after 180 seconds |
 | Lobby | `Fireworks` | `true` | The fireworks on New Year's Eve |

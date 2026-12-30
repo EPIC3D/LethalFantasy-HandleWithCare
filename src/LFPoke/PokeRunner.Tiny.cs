@@ -47,7 +47,7 @@ namespace LFPoke
             if (!_tinyEnd && day > _tinyDay) { Log.LogInfo("[Tiny] midnight"); _tinyEnd = true; }
             if (_tinyEnd && _lpOn) { LpOff(); TmHalt(); }
             if (_tinyEnd && GpMini) { _gpWantDown = true; return; }   // (first you off her palms)
-            if (_tinyEnd && (_pourBig || TinyWarn())) { TinyWarnReset(); _tinyRun = StartCoroutine(TinyGrow(TinyG)); return; }
+            if (_tinyEnd && !_ytOn && (_pourBig || TinyWarn())) { TinyWarnReset(); _tinyRun = StartCoroutine(TinyGrow(TinyG)); return; }
             TinyBody(TinyG, !TinyInArms && !_rpOn && !TmBusy && !_tkClose && !_hcOn && !Pocket && !GpMini, stands: !_rpOn);
             TinyLife(); TinyWalkTick(TinyG); TinyStanceCheck(TinyG);
             if (TinyInArms)
@@ -85,6 +85,8 @@ namespace LFPoke
             if (_strokeG == g) _strokeG = null;
             if (_chargeG == g) _chargeG = null;
             if (_handsG == g) { _handsW = 0f; _handsHaveTarget = false; }
+            if (_askG == g || _noticeG == g) AskEnd();   // (small, her head and her gaze have rules of their own: nothing of the big one's goes on)
+            if (_replyG == g) _replyG = null;
             Active.Remove(g); Plugin_Active.Poses.Remove(g); Plugin_Active.PoseFrame.Remove(g); _lobbyGiantesses.Remove(g);
             foreach (var kv in _solid) if (kv.Key.Item1 == g && kv.Value != null) kv.Value.enabled = false;
         }
@@ -309,7 +311,7 @@ namespace LFPoke
             if (me._hcOn) return jump + ": Down\nForward: go where you look";
             if (Pocket && !TinyInArms) return me.TinyCanLift() ? key + (SameSmall ? ": Pick up" : ": Onto your palm") : null;
             if (me.HcCan(TinyG)) return (me.TinyCanLift() ? key + ": Pick up\n" : "") + jump + ": Up into her arms";
-            return TinyInArms ? key + (me.BedAimed() != null ? me.AsHeld ? ": Lay her on the bed" : ": Put her on the bed" : me.AsHeld ? ": Put her down (wakes her)" : ": Put her down") : me.TinyCanLift() ? key + (me.AsLying ? ": Pick up (she sleeps on)\n" : ": Pick up\n") + key + (me._tmFollow ? " x2: Stay here" : " x2: Follow me") : null;
+            return TinyInArms ? key + (me.BedAimed() != null ? me.AsHeld ? ": Lay her on the bed" : ": Put her on the bed" : me.AsHeld ? ": Put her down (wakes her)" : ": Put her down") : me.TinyCanLift() ? key + (me.AsLying ? ": Pick up (she sleeps on)\n" : ": Pick up\n") + key + (me._tmFollow ? " x2: Stay here" : " x2: Follow me") + (me._kgOn && !me._tpTouch && me._strokePat.Value && me._headEnabled.Value ? "\nHold the mouse on her head or shoulder: Stroke" : "") : null;
         }
 
         private bool TinyCanLift()
@@ -417,6 +419,7 @@ namespace LFPoke
             TinyHead(g); PotionPose(g);
             var hips = g.animator.GetBoneTransform(HumanBodyBones.Hips);   // the seat on your arms, not her feet, goes on the hold point
             if (hips != null) g.transform.position += hold - hips.position;
+            if (_debug.Value) ArmsTremble(g);
         }
 
         /// <summary>Her lower legs hang loose from the knees: a damped pendulum pushed by your walking and turning.</summary>

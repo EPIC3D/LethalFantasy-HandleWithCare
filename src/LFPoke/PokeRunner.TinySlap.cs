@@ -31,7 +31,7 @@ namespace LFPoke
             if (_slKind == Potion.None) return; float now = Time.time;
             if (_knSoft >= 0.9f) { Log.LogInfo("[Slap] you patted her: forgiven"); _slKind = Potion.None; return; }
             if (SlWorks(now)) { _slFrom = now + 3f; _slTill = now + 60f; return; }
-            if (now < _slFrom) return; if (now > _slTill) { Log.LogInfo("[Slap] never got near you: forgotten"); _slKind = Potion.None; return; }
+            if (now < _slFrom) return; if (now > _slTill) { Log.LogInfo("[Slap] never got near you: forgotten"); _slKind = Potion.None; TinyReply("hwc_angry", 0.5f, false); return; }
             var pl = PlayerDriver.LocalPlayer; if (_tgIdle) _tgStop = true;
             if (now < _slTry || TinyInArms || _tlRun != null || !TmFree() || InputTaken || !PetYouFree(pl) || pl.stunned || pl.killed || pl.playerScale.GetModifiedValue < 0.7f) return;
             Vector3 d = pl.transform.position - g.GetPosition();
@@ -50,7 +50,7 @@ namespace LFPoke
             _slAt = -1f; TinySmile(_slHand ? ExpressionEnum.Smug : ExpressionEnum.Angry, _slHand ? ExpressionEnum.MouthSmile : ExpressionEnum.MouthE, 5f);
             if (_slHand) SayIdle(A, One("AKIPO_DIALOGUE_EVENT_MOMMOMENT_PUNISH_1", DialogueExpression.Smug), true); else TinyShake(1.3f, 2f);   // Hehe… that's called discipline!
             for (float t = 0f; t < 2f; t += Time.deltaTime) yield return null;
-            _slHand = false; _tlRun = null;
+            if (!_slHand) TinyReply("hwc_angry", 0.2f, false); _slHand = false; _tlRun = null;
         }
 
         /// <summary>One step up to you, and there it is. _slHand afterwards: did she get you?</summary>
@@ -91,7 +91,7 @@ namespace LFPoke
             yield return null; TinySmile(ExpressionEnum.Angry, ExpressionEnum.MouthE, 6f); Log.LogInfo("[Slap] enough of that bottle: she pushes you away");
             var turn = LvTurn(g, false); while (turn.MoveNext()) yield return turn.Current;
             var strike = SlStrike(g, true); while (strike.MoveNext()) yield return strike.Current;
-            if (g != null) { TinyShake(1.3f, 2f); TinySmile(ExpressionEnum.Angry, ExpressionEnum.MouthI, 4f); for (float t = 0f; t < 1.2f; t += Time.deltaTime) yield return null; }
+            if (g != null) { TinyShake(1.3f, 2f); TinySmile(ExpressionEnum.Angry, ExpressionEnum.MouthI, 4f); for (float t = 0f; t < 1.2f; t += Time.deltaTime) yield return null; TinyReply("hwc_angry", 0.2f, false); }
             _slHand = false; _tlRun = null;
         }
 

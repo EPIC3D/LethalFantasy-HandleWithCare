@@ -14,7 +14,7 @@ namespace LFPoke
         private ConfigEntry<bool> _foursGrowOn;
         private static Giantess _fgrBreaksG;   // grown away from her own place: she breaks what she touches
         private float _fgrBreakAt;
-        private Giantess _fgrG; private float _fgrBase, _fgrFrom, _fgrT, _fgrRubbed, _fgrLastAt; private int _fgrStage; private bool _fgrGrowing;
+        private Giantess _fgrG; private float _fgrBase, _fgrFrom, _fgrT, _fgrRubbed, _fgrLastAt; private int _fgrStage; private bool _fgrGrowing, _fgrShrinks;
 
         private bool FoursGrown(Giantess g) => g != null && _fgrG == g;
 
@@ -28,7 +28,7 @@ namespace LFPoke
                 if (_fgrRubbed >= FgrRub)
                 {
                     if (_fgrG != g) { _fgrG = g; _fgrBase = g.scale; _fgrStage = 0; FgrBreakStart(g); }
-                    _fgrRubbed = 0f; _fgrStage++; _fgrFrom = g.scale; _fgrT = 0f; _fgrGrowing = true;
+                    _fgrRubbed = 0f; _fgrStage++; _fgrFrom = g.scale; _fgrT = 0f; _fgrGrowing = true; FgrShrinkSound(g, false, false);
                     Found("back"); Log.LogInfo($"[AllFours] her back stroked: she grows, stage {_fgrStage} (x{Mathf.Pow(FgrStep, _fgrStage):0.00})");
                     try { g.sfxManager?.PlayGrowthStart(); g.fresnelAnimation?.ApplyGrowthSmallBurst(); } catch { }
                 }
@@ -53,14 +53,27 @@ namespace LFPoke
             {
                 _fgrGrowing = false;
                 float full = _fgrBase * (Mathf.Pow(FgrStep, FgrStages) - 1f);
+                if (s > _fgrBase) FgrShrinkSound(g, true, false);
                 s = Mathf.MoveTowards(s, _fgrBase, full * Time.deltaTime / (up ? FgrShrinkUp : FgrShrink));
                 _fgrStage = Mathf.Clamp(Mathf.CeilToInt(Mathf.Log(Mathf.Max(1f, s / _fgrBase), FgrStep) - 0.01f), 0, FgrStages);   // stroked again halfway: on from here
             }
-            if (s == g.scale) { if (s == _fgrBase && !_fgrGrowing) { _fgrG = null; _fgrStage = 0; FgrBreakEnd(); } return; }
+            if (s == g.scale) { if (s == _fgrBase && !_fgrGrowing) { FgrShrinkSound(g, false, true); _fgrG = null; _fgrStage = 0; FgrBreakEnd(); } return; }
             float k = s / g.scale - 1f;
             // The game itself takes you along with the middle of the capsule you stand on; the rest of the way (she gets bigger under you) is ours.
             if (onHer && _solid.TryGetValue((g, FgrBody), out var body) && body != null && body.enabled) _liftCarry += (pl.transform.position - body.transform.position) * k;
             FoursScale(g, s);
+        }
+
+        /// <summary>Shrinking back sounds and sparkles as everywhere else: once as it begins, once as she has her own size. (Stroked again halfway: it just ends.)</summary>
+        private void FgrShrinkSound(Giantess g, bool on, bool done)
+        {
+            if (on == _fgrShrinks) return; _fgrShrinks = on; var fx = g != null ? g.sfxManager : null; if (fx == null) return;
+            try
+            {
+                if (on) { Log.LogInfo("[AllFours] she shrinks back"); fx.shrinkingParticleSystem?.Play(); fx.growthStartAudioSource?.PlayAudioOneshot(); return; }
+                fx.shrinkingParticleSystem?.Stop(); if (done) { fx.PlayGrowthImpactSmall(); g.UpdateFootstepAudio(); }
+            }
+            catch { }
         }
 
         private static int FgrBody => System.Array.FindIndex(SolidParts, p => p.Item1 == HumanBodyBones.Hips);   // (not a static field: SolidParts may not be there yet when it is set)
@@ -81,7 +94,7 @@ namespace LFPoke
             var g = _fgrG;
             _fgrG = null; _fgrStage = 0; _fgrRubbed = 0f; _fgrGrowing = false;
             if (g != null && g.scale != _fgrBase) { Log.LogInfo("[AllFours] her own size again"); FoursScale(g, _fgrBase); }
-            FgrBreakEnd();
+            FgrShrinkSound(g, false, true); FgrBreakEnd();
         }
 
         // ---- away from her own place there are houses about: grown, she breaks them (at home nothing changes)

@@ -81,7 +81,8 @@ fan-made mod and is not affiliated with or endorsed by the game's creator.
 ## Download
 
 Get the ready-to-use package from the [Releases](../../releases) page. It
-contains only `BepInEx\plugins\HandleWithCare\HandleWithCare.dll`, the BepInEx plugin.
+contains `BepInEx\plugins\HandleWithCare\HandleWithCare.dll`, the BepInEx plugin, and beside it
+`game-versions.txt`, the list of game versions it was tested with.
 
 ## Installation
 
@@ -98,11 +99,14 @@ Optional: play one level and return to the lobby once, so the cauldron
 > If you want to keep the `sounds` folder (your own sounds and the recorded
 > ones), move it from `BepInEx\plugins\LFPoke\` to
 > `BepInEx\plugins\HandleWithCare\`. Then delete the old `LFPoke` folder.
-> Your settings are kept: `com.epicopy.lfpoke.cfg` keeps its name.
+>
+> **Updating from 0.11.0 or older?** Your settings are kept. The file has a new
+> name, `HandleWithCare.cfg`; the mod renames the old `com.epicopy.lfpoke.cfg`
+> by itself at the first start.
 
 ## Configuration
 
-Everything can be tuned in `<LethalFantasy>\BepInEx\config\com.epicopy.lfpoke.cfg`
+Everything can be tuned in `<LethalFantasy>\BepInEx\config\HandleWithCare.cfg`
 (created on the first start) – reach, patience, talk frequency, sounds and more.
 See **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** for every setting and for
 adding your own sounds.
@@ -145,6 +149,7 @@ src/LFPoke/ClipRecorder.cs  Records the cauldron sound once to a local WAV file
 src/LFPoke/Wav.cs           WAV writer
 assets/fours/make_bundle.py Makes the bundle with the crawl clips
 assets/fours/make_cradle.py Makes the bundle with the carrying pose
+tools/pack.py               Builds the mod and makes the release zip
 docs/CONFIGURATION.md       All settings and custom sounds
 ```
 
@@ -156,7 +161,7 @@ docs/CONFIGURATION.md       All settings and custom sounds
   game's own alpha build. They are the intellectual property of the game's
   author, **LadyAlice**, and are **not** covered by this project's MIT license.
   They are not in this repository.
-- **Mixamo:** 49 of the movements in the DLL (walking and turning, sitting, lying
+- **Mixamo:** 63 of the movements in the DLL (walking and turning, sitting, lying
   down and sleeping, looking around, waving and other gestures) are based on
   animations from [Mixamo](https://www.mixamo.com) by Adobe, converted to her skeleton. They are part of the mod only, are **not**
   covered by the MIT license, and are not in this repository.

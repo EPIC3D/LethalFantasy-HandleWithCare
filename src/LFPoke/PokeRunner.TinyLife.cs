@@ -126,7 +126,7 @@ namespace LFPoke
             _daNext = Time.time + (_tinyTimes > 1 ? 8f : 14f);   // (the rainbow may still be at work in her: first she takes in what happened, then she dances)
             if (_tinyTimes > 1) { TinySmile(ExpressionEnum.Happy, ExpressionEnum.MouthSmile, 4f); TinyShake(1.4f, 1.5f); 
                 if (_tinyTimes == 2 || Random.value < 0.35f) SayIdle(CharacterType.Akipo, SmallAgain, queue: true);
-                SayIdle(CharacterType.Akipo, new[] { OnPurpose[(_tinyTimes - 2) % OnPurpose.Length] }, queue: true); return;   // and she has seen through you
+                SayIdle(CharacterType.Akipo, new[] { OnPurpose[(_tinyTimes - 2) % OnPurpose.Length] }, queue: true); if (_tinyTimes == 2 || Random.value < 0.5f) TinyReply("hwc_crazy", 1.8f, false); return;   // and she has seen through you
             }
             TinySmile(ExpressionEnum.Shock, ExpressionEnum.MouthA, 4f);
             TinyShake(1.6f, 2f); TinyReply("hwc_look_surprised", 4f, false);   // (where is she?)
@@ -203,12 +203,65 @@ namespace LFPoke
         internal static bool TinyLook(Giantess g, out Vector3 at)
         {
             at = default; var me = Instance;
-            if (me == null || !IsTiny(g) || me._tinyBusy || TinyInArms && !me._pkPalm || g.animator == null) return false;
+            if (me == null || !IsTiny(g) || me._tinyBusy || g.animator == null) return false;
             var head = g.animator.GetBoneTransform(HumanBodyBones.Head); var cam = Camera.main; if (head == null || cam == null) return false;
+            if (TinyInArms && !me._pkPalm) return me.ArmsGaze(g, head, cam, out at);
             var who = me._rpOn && me._rpG != null ? me._rpG.animator.GetBoneTransform(HumanBodyBones.Head) : me._tlLook;
             Vector3 to = (who != null ? who.position : me.YouEye(cam)) - head.position;
             if (who == null && to.magnitude > 12f || to.sqrMagnitude < 1e-4f) return false;
             at = head.position + me.TinyGazeEase(g, to.normalized) * 6f; return true;
+        }
+
+        // In your arms your eyes are a hand's breadth from hers: aimed at the point itself, every centimetre her head moves is degrees, and it trembles.
+        // So the same as elsewhere: a direction, eased, and the point far along it. Eased as seen from her body, so that it turns with you.
+        // Now at you, now about her as you carry her along; while somebody speaks, at you.
+        private Vector3 _agDir, _agVel, _agRaw; private int _agFrame = -99; private float _agNext, _agYaw, _agPitch; private bool _agAway;
+        private Vector3 ArmsWander(Giantess g, Vector3 you)
+        {
+            float now = Time.time; bool talk = DialogueManager.Instance != null && DialogueManager.Instance.IsInProgress;
+            if (talk) { _agAway = false; _agNext = Mathf.Max(_agNext, now + 1f); }
+            else if (now >= _agNext)
+            {
+                _agAway = !_agAway || Random.value < 0.5f; _agNext = now + (_agAway ? Random.Range(2f, 5f) : Random.Range(2f, 4f));
+                if (_agAway) { float was = _agYaw; for (int i = 0; i < 4 && (i == 0 || Mathf.Abs(_agYaw - was) < 20f); i++) _agYaw = Random.Range(-55f, 55f); _agPitch = Random.Range(-18f, 22f); }   // (somewhere else than before)
+            }
+            Vector3 ahead = Flat(g.transform.forward).normalized; if (!_agAway || ahead == Vector3.zero) return you;
+            return Quaternion.AngleAxis(_agYaw, Vector3.up) * Quaternion.AngleAxis(-_agPitch, Vector3.Cross(Vector3.up, ahead)) * ahead;
+        }
+        private bool ArmsGaze(Giantess g, Transform head, Camera cam, out Vector3 at)
+        {
+            at = default; Vector3 to = cam.transform.position - head.position; if (to.sqrMagnitude < 1e-4f) return false;
+            if (_agFrame != Time.frameCount)
+            {
+                _agRaw = g.transform.InverseTransformDirection(to.normalized); if (Time.frameCount - _agFrame > 3) { _agAway = false; _agNext = Time.time + Random.Range(2f, 4f); }   // (just taken up: at you first)
+                Vector3 want = g.transform.InverseTransformDirection(ArmsWander(g, to.normalized));
+                if (Time.frameCount - _agFrame > 3) { var am = g.attentionManager; Vector3 now = am != null ? am.currentLookTransform.direction : Vector3.zero; _agDir = now.sqrMagnitude > 0.5f ? g.transform.InverseTransformDirection(now.normalized) : want; _agVel = Vector3.zero; }
+                _agFrame = Time.frameCount; if (Vector3.Dot(_agDir, want) < -0.7f) want = Vector3.Slerp(_agDir, (want + Vector3.forward).normalized, 0.6f);
+                var n = Vector3.SmoothDamp(_agDir, want, ref _agVel, 0.45f); if (n.sqrMagnitude > 1e-4f) _agDir = n.normalized;
+            }
+            at = head.position + g.transform.TransformDirection(_agDir) * 6f; return true;
+        }
+
+        private Quaternion _ajWas; private Vector3 _ajTurn, _ajRawWas; private float _ajFrom, _ajMost, _ajRawMost, _ajLog; private int _ajFlips, _ajFrame = -99;
+        /// <summary>Debug mode, right after she is placed in your arms: does her head tremble (turning to and fro from frame to frame)? The log says what was going on.</summary>
+        private void ArmsTremble(Giantess g)
+        {
+            var h = g.animator.GetBoneTransform(HumanBodyBones.Head); if (h == null || _ajFrame == Time.frameCount) return;
+            Quaternion q = Quaternion.Inverse(g.transform.rotation) * h.rotation; bool on = Time.frameCount - _ajFrame == 1; _ajFrame = Time.frameCount;
+            if (on)
+            {
+                (q * Quaternion.Inverse(_ajWas)).ToAngleAxis(out float a, out var axis); if (a > 180f) a -= 360f; Vector3 turn = float.IsInfinity(axis.x) ? Vector3.zero : axis * a;
+                if (turn.magnitude > 0.3f && _ajTurn.magnitude > 0.3f && Vector3.Dot(turn, _ajTurn) < 0f) { _ajFlips++; _ajMost = Mathf.Max(_ajMost, turn.magnitude); }
+                _ajTurn = turn; _ajRawMost = Mathf.Max(_ajRawMost, Vector3.Angle(_agRaw, _ajRawWas));
+            }
+            _ajWas = q; _ajRawWas = _agRaw;
+            if (on && Time.time - _ajFrom < 1f) return;
+            if (on && _ajFlips >= 6 && Time.time > _ajLog)
+            {
+                _ajLog = Time.time + 3f; var am = g.attentionManager; var st = g.animator.GetCurrentAnimatorStateInfo(0);
+                Log.LogInfo($"[Tiny] her head trembles in your arms: {_ajFlips} times a second, up to {_ajMost:0.0} deg a frame; way to your eyes jumps {_ajRawMost:0.0} deg; attention {(am != null ? am.currentAttentionAura.callId : -1)}, rig {(am != null && am.headRig != null ? am.headRig.weight : -1f):0.00}, aim {(am != null && am.multiAimConstraint != null ? am.multiAimConstraint.weight : -1f):0.00}, no turn {g.animator.GetFloat("DisableTurn"):0.00}, idle {st.IsName("Idle")}, changing {g.animator.IsInTransition(0)}, nod {_tnBob:0.0}, held {_tnW:0.00}, talks {DialogueManager.Instance != null && DialogueManager.Instance.IsInProgress}");
+            }
+            _ajFrom = Time.time; _ajFlips = 0; _ajMost = _ajRawMost = 0f;
         }
 
         private Vector3 _tgDir, _tgVel; private int _tgFrame = -99;
@@ -313,7 +366,7 @@ namespace LFPoke
                 SayIdle(R, One("REDTWIN_DIALOGUE_HOUSE_ARRIVE_2_3", DialogueExpression.Smug), true);              // Somehow, I think that makes you even cuter~
                 SayIdle(A, One("AKIPO_DIALOGUE_EVENT_FMASSAGE_IDLE_LOWTENSION_3", DialogueExpression.Embarrased), true);   // I'm starting to wonder if you like teasing me, like how I tease you
             }
-            StartCoroutine(TinyTwinsFace(g, n, red)); OwnMeet(8f);
+            StartCoroutine(TinyTwinsFace(g, n, red)); OwnMeet(n == 1 ? 15f : 8f); if (n == 1) { _moFace = red.animator.GetBoneTransform(HumanBodyBones.Head); TinyReply("hwc_arguing", 6.8f, false); }   // (she won't have that)
         }
 
         /// <summary>Her side of it: up at them, a shake of the head (or a shy nod), then back to you.</summary>
@@ -468,7 +521,7 @@ namespace LFPoke
             TinySmile(LoveEye(ExpressionEnum.EmbarrasedMin), ExpressionEnum.MouthSmile, 4f);
             if (TinyKissSay(CloseBefore)) yield return new WaitForSeconds(1.4f);
             var eye = Camera.main;
-            if (g == null || eye == null || Flat(eye.transform.position - g.GetPosition()).magnitude > 1.7f) { Log.LogInfo("[Tiny] you went away: no kiss"); _tlRun = null; yield break; }
+            if (g == null || eye == null || Flat(eye.transform.position - g.GetPosition()).magnitude > 1.7f) { Log.LogInfo("[Tiny] you went away: no kiss"); _tlRun = null; if (g != null) MoLeft(); yield break; }
             _tmStop = 0.62f;   // the last step
             for (float t = 0f; t < 2f && Camera.main != null; t += Time.deltaTime) { KissHold(); if (t > 0.3f && !_tmGoing && _tmV <= 0f) break; yield return null; }
             _tmStop = -1f;
@@ -555,7 +608,7 @@ namespace LFPoke
 
         private void TinyKissStop()
         {
-            _tkClose = false; CupHersDown(TinyG);
+            _tkClose = false; KgOff(); CupHersDown(TinyG);
             if (!_tkGraph.IsValid()) return;
             _tkGraph.Destroy(); bool sat = _siOn; _siOn = _slOn = false; _siUp = 0f;
             var g = TinyG; if (g == null) return;
@@ -617,6 +670,7 @@ namespace LFPoke
             if (_tfG == null) return false;
             Vector3 o = from + Vector3.up;
             if (!MeshPick.Pick(_tfG, new Ray(o, (aim - o).normalized), out var hit) || Flat(hit.point - from).magnitude > 4f) { Log.LogInfo("[Tiny] a foot is near, but not in reach"); return false; }
+            if (TmWall(at, hit.point)) { if (_debug.Value) Log.LogInfo("[Tiny] a foot is near, but behind a wall"); return false; }
             fwd = Flat(aim - from).normalized; if (fwd == Vector3.zero) return false;
             pos = hit.point - fwd * 0.34f; pos.y = at.y;
             TinyFootAnchor(hit.point);
@@ -717,7 +771,8 @@ namespace LFPoke
             TinySmile(round == 1 ? ExpressionEnum.EmbarrasedMin : ExpressionEnum.Happy, ExpressionEnum.MouthSmile, 4f); if (round == 2) TinyShake(1.2f, 2f); else TinyNodYes(1.4f); TinyLookAt(null);
             for (float t = 0f; t < 4f && _tkGraph.IsValid(); t += Time.deltaTime) yield return null;
             yield return new WaitForSeconds(1.5f);
-            _tfOn = false; _tlRun = null;
+            _tfOn = false; var off = TmStepOff(g); while (off.MoveNext()) yield return off.Current;   // (the foot has come down again: not left standing in it)
+            _tlRun = null;
         }
 
         // ---------------------------------------------------------------- on top of the animation (LateUpdate; in your arms: right before rendering)
@@ -745,7 +800,7 @@ namespace LFPoke
             if (g is null || g == null) { _tyGlow = 0f; return; }
             TinyGlow(g);
             if (TinyInArms || g.animator == null) return;
-            AsGroundPose(g); SitTurn(g); SitFace(g); TinyHead(g); TinyPatHead(g); TinyPillow(g); PotionPose(g); HcPose(g);
+            AsGroundPose(g); KgPose(g); SitTurn(g); SitFace(g); TinyHead(g); TinyPatHead(g); TinyPillow(g); PotionPose(g); HcPose(g);
             TinyPet(g); TqPose(g); WdPose(g); SlapPose(g);
             if (_tfW > 0f && _tfBone != null) TinyArm(g, _tfBone.TransformPoint(_tfLocal), Mathf.SmoothStep(0f, 1f, _tfW));
         }

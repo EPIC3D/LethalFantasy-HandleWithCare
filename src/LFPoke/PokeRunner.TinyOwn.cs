@@ -13,10 +13,16 @@ namespace LFPoke
     {
         private const float OwnAgain = 240f, OwnFollow = 180f, OwnAlone = 90f, OwnHome = 10f, OwnNear = 5f;   // s until she looks at the same twin's feet again; s she follows you by herself; s without you; m from her place = there; twin hip heights
         private float _toAt, _toTill = -1f, _toGo = -1f, _toFollowTill = -1f, _toHomeNext, _toSayNext = -99f; private readonly Dictionary<Giantess, float> _toMet = new Dictionary<Giantess, float>();
-        private void OwnReset() { _toTill = _toGo = _toFollowTill = -1f; _toHomeNext = Time.time + 30f; }
+        private void OwnReset() { _toTill = _toGo = _toFollowTill = -1f; _toHomeNext = Time.time + 30f; _toTries = 0; _toBest = float.MaxValue; }
+        private int _toTries; private float _toBest = float.MaxValue; private Vector3 _toLast; private const int OwnTries = 3;   // on her way home: tries in a row that brought her no nearer; how near she has been
+
+        private float _toTwins = -1f;
+        /// <summary>She has been with the twins a short while ago: other things now. (What you do, or they, still works; she just doesn't go there by herself.)</summary>
+        private bool OwnSeenTwins => Time.time < _toTwins;
+        private void OwnTwinsDone() { _toTwins = Time.time + Random.Range(360f, 540f); _swNext = Mathf.Min(_swNext < 0f ? float.MaxValue : _swNext, Time.time + Random.Range(60f, 100f)); if (_debug.Value) Log.LogInfo($"[Own] enough of the twins for {_toTwins - Time.time:0} s"); }
 
         /// <summary>The twins have had a word about her, or put her down.</summary>
-        private void OwnMeet(float after) { _toAt = Time.time + after; _toTill = Time.time + 180f; _toGo = -1f; }
+        private void OwnMeet(float after) { if (OwnSeenTwins) return; _toAt = Time.time + after; _toTill = Time.time + 180f; _toGo = -1f; }
 
         private bool OwnToMeet(Giantess x, Vector3 at) => TwinThere(x) && !FeetBusy(x) && Flat(x.GetPosition() - at).magnitude < OwnNear * HipUnit(x) && !(_toMet.TryGetValue(x, out float t) && Time.time - t < OwnAgain);
 
@@ -35,7 +41,7 @@ namespace LFPoke
             }
             if (_toGo > 0f)
             {   // seen enough
-                _toGo = -1f; if (_tmFollow) return false;
+                _toGo = -1f; OwnTwinsDone(); if (_tmFollow) return false;
                 if (far < 25f && Random.value < 0.6f)
                 {
                     _tmFollow = true; _tmNo = false; _tmPlan = 0f; _toFollowTill = now + OwnFollow; Log.LogInfo("[Own] she comes after you by herself"); TinyNodYes(1.4f); TinySmile(ExpressionEnum.Happy, ExpressionEnum.MouthSmile, 3f);
@@ -87,23 +93,87 @@ namespace LFPoke
         {
             _toHomeNext = Time.time + 60f; if (!_walkHome.TryGetValue(g, out var h) || Flat(h.pos - at).magnitude < OwnHome) return false;
             if (far < 15f && Time.time > _toSayNext) { _toSayNext = Time.time + 120f; SayIdle(CharacterType.Akipo, One("AKIPO_DIALOGUE_LARGEMODE_FIRST_2_3", DialogueExpression.Smile), true); }   // I'll be over there if you need me
+            if (Flat(at - _toLast).magnitude > 10f) { _toTries = 0; _toBest = float.MaxValue; } _toLast = at;   // (carried or led somewhere else since: a new way home)
             _tgIdle = false; _tlRun = StartCoroutine(OwnHomeRun(g, h.pos)); return true;
         }
 
         private IEnumerator OwnHomeRun(Giantess g, Vector3 home)
         {
             yield return null; Vector3 at = g.GetPosition(); at.y = TmFloor(at, at.y + 0.3f); home.y = TmFloor(home, home.y + 0.5f); float was = Flat(home - at).magnitude;
-            var way = OwnWay(g, at, home, was - 5f); if (way == null) { Log.LogInfo($"[Own] no way back to her place ({was:0.0} m)"); _tlRun = null; yield break; }
+            if (was < _toBest - 3f) { _toBest = was; _toTries = 0; }
+            else if (++_toTries >= OwnTries)
+            {   // on foot it doesn't work
+                _tlRun = null; if (g == null || _tinyBusy || _tinyEnd || _twAt > 0f || _szMul != 1f || !TmFree() || TmBusy || _tkGraph.IsValid()) yield break;
+                _toTries = 0; _toBest = float.MaxValue; _tinyBusy = _shrinking = true; _tinyRun = StartCoroutine(OwnMagicRun(g, was)); yield break;
+            }
+            var way = OwnWay(g, at, home, was - 2f, part: true); if (way == null) { _toHomeNext = Time.time + 15f; Log.LogInfo($"[Own] no way back to her place ({was:0.0} m); {_tmWhy}"); if (TmInBody(g, at) != null) { var off = TmStepOff(g); while (off.MoveNext()) yield return off.Current; _toHomeNext = Time.time + 5f; } _tlRun = null; yield break; }
             Log.LogInfo($"[Own] back to her own place, {was:0.0} m, {way.Count - 1} corners");
             bool On() => g != null && !_tmCome && !_tmFollow && TmFree();
             var walk = OwnWalk(g, way, Flat(way[way.Count - 1] - (way.Count > 1 ? way[way.Count - 2] : at)).normalized, 150f, On); while (walk.MoveNext()) yield return walk.Current;
+            if (g != null) _toLast = g.GetPosition();
             if (g != null && On())
             {
                 float left = Flat(home - g.GetPosition()).magnitude; Log.LogInfo($"[Own] there, {left:0.0} m from her place");
-                if (left < OwnHome) { _tqAlone = Mathf.Min(_tqAlone, Time.time - TqAlone); _tqNext = Time.time + Random.Range(8f, 20f); }   // (what is in those bottles?)
+                if (left < OwnHome) { _toTries = 0; _toBest = float.MaxValue; _tqAlone = Mathf.Min(_tqAlone, Time.time - TqAlone); _tqNext = Time.time + Random.Range(8f, 20f); }   // (what is in those bottles?)
                 else _toHomeNext = Time.time + 5f;   // on from here
             }
             _tlRun = null;
+        }
+
+        /// <summary>No way home on her feet, whatever she tries: she tries it with magic. She goes up in sparks where she is, smaller and smaller, and comes out of them at her own place.</summary>
+        private IEnumerator OwnMagicRun(Giantess g, float far)
+        {   // (`_tinyBusy` is hers till the end; StopAllTiny may cut it short: whoever does that sets her size and place)
+            Log.LogInfo($"[Own] no way home on foot ({far:0.0} m): by magic"); TmHalt(); TinyLookAt(null); _rpWantAt = _tlKissAt = -1f; _tmArrived = false;
+            float full = g.scale; Vector3 at = g.GetPosition(); Quaternion rot = g.GetRotation(); var h = _walkHome[g];
+            TinySmile(ExpressionEnum.Serious, ExpressionEnum.MouthI, 3f); OwnSparks(g, 1.4f);
+            try { g.sfxManager?.shrinkingParticleSystem?.Play(); g.sfxManager?.growthStartAudioSource?.PlayAudioOneshot(); g.fresnelAnimation?.ApplyGrowthSmallBurst(); } catch { }
+            yield return new WaitForSeconds(0.7f);   // (she gathers it)
+            const float Len = 0.7f, Least = 0.06f;
+            for (float t = 0f; t < Len && g != null; t += Time.deltaTime) { TinySize(g, full * Mathf.Lerp(1f, Least, Mathf.SmoothStep(0f, 1f, t / Len)), at, rot); yield return null; }
+            if (g != null)
+            {
+                Vector3 to = OwnHomeSpot(g, h.pos); _tmTrail.Clear(); TinySize(g, full * Least, to, h.rot); yield return new WaitForSeconds(0.4f);
+                if (g != null)
+                {
+                    OwnSparks(g, 1.2f); try { g.fresnelAnimation?.ApplyGrowthSmallBurst(); } catch { }
+                    for (float t = 0f; t < Len && g != null; t += Time.deltaTime) { TinySize(g, full * Mathf.Lerp(Least, 1f, Mathf.SmoothStep(0f, 1f, t / Len)), to, h.rot); yield return null; }
+                }
+                if (g != null)
+                {
+                    TinySize(g, full, to, h.rot); try { g.sfxManager?.shrinkingParticleSystem?.Stop(); g.sfxManager?.PlayGrowthImpactSmall(); g.UpdateFootstepAudio(); } catch { }
+                    TinyStance(g); _tsAt = Time.time + 1.5f; _tsFixes = 0; TinySmile(ExpressionEnum.Shock, ExpressionEnum.MouthO, 3f); TinyReply("hwc_look_surprised", 0.8f, false);   // (it worked!)
+                    var pl = PlayerDriver.LocalPlayer; if (pl != null && Flat(pl.transform.position - to).magnitude < 15f) SayIdle(CharacterType.Akipo, One("AKIPO_DIALOGUE_GROW_END_15_1", DialogueExpression.Smile), true);   // Oh wow… that tingling sensation…
+                    Log.LogInfo($"[Own] there, {Flat(h.pos - g.GetPosition()).magnitude:0.0} m from her place");
+                }
+            }
+            _toHomeNext = Time.time + 60f; _tqAlone = Mathf.Min(_tqAlone, Time.time - TqAlone); _tqNext = Time.time + Random.Range(12f, 24f); _tinyBusy = _shrinking = false; TinyPassSoon();
+        }
+        private void OwnSparks(Giantess g, float seconds) { var hips = g.animator != null ? g.animator.GetBoneTransform(HumanBodyBones.Hips) : null; if (hips != null) StartCoroutine(OwnSparkRun(hips.position, seconds)); }
+        /// <summary>Golden sparks that rise in a spiral round this place, as high as she is.</summary>
+        private IEnumerator OwnSparkRun(Vector3 mid, float seconds)
+        {
+            var ps = MakeSparks(null, new Color(1f, 0.85f, 0.4f)); if (ps == null) yield break; ps.name = "HWC.HomeSparks"; Destroy(ps.gameObject, seconds + 2.5f); float owed = 0f;
+            for (float t = 0f; t < seconds && ps != null; t += Time.deltaTime)
+            {
+                for (owed += Time.deltaTime * 90f; owed >= 1f; owed -= 1f)
+                {
+                    float a = t * 9f + Random.Range(0, 3) * 2.094f, r = Random.Range(0.25f, 0.5f); Vector3 o = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)); Color c = Color.Lerp(new Color(1f, 0.85f, 0.4f), Color.white, Random.value * 0.7f);
+                    ps.Emit(new ParticleSystem.EmitParams { position = mid + o * r + Vector3.up * Random.Range(-0.85f, 0.5f), velocity = Vector3.Cross(Vector3.up, o) * -0.5f + Vector3.up * Random.Range(0.4f, 1.1f), startSize = Random.Range(0.03f, 0.09f), startLifetime = Random.Range(0.6f, 1.3f), startColor = c }, 1);
+                }
+                yield return null;
+            }
+        }
+        /// <summary>Her own place, or close to it if something (or you) stands there now.</summary>
+        private Vector3 OwnHomeSpot(Giantess g, Vector3 home)
+        {
+            var pl = PlayerDriver.LocalPlayer; Vector3 you = pl != null ? pl.transform.position : Vector3.one * 9999f;
+            foreach (float r in new[] { 0f, 1f, 2f, 3f, 4.5f })
+                for (int i = 0; i < (r == 0f ? 1 : 10); i++)
+                {
+                    Vector3 p = home + Quaternion.Euler(0f, i * 36f, 0f) * Vector3.forward * r; p.y = TmFloor(p, home.y + 0.4f); if (Mathf.Abs(p.y - home.y) > 1f || Flat(p - you).magnitude < 0.9f || TmInBody(g, p) != null) continue;
+                    if (TmClear(g, p, p + Vector3.forward * 0.4f) && TmClear(g, p, p - Vector3.forward * 0.4f)) { p.y = AttachToGroundBase.GetGroundPosition(p).y; return p; }
+                }
+            return home;
         }
 
         /// <summary>To the nearest foot of a twin she hasn't looked at yet; there the same happens as when you put her beside it.</summary>
@@ -119,7 +189,7 @@ namespace LFPoke
                     for (int i = 0; i < 16; i++)
                         foreach (float r in new[] { 0.15f, 0.2f })
                         {
-                            Vector3 p = mid + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (r * u); p.y = TmFloor(p, at.y + 1f); if (Mathf.Abs(p.y - at.y) > 1.5f) continue;
+                            Vector3 p = mid + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (r * u); p.y = TmFloor(p, at.y + 1f); if (Mathf.Abs(p.y - at.y) > 1.5f || TmWall(p, mid)) continue;   // (never through the wall of a house)
                             Vector3 q = p; TmAround(g, ref q, 1f); if ((q - p).magnitude > 0.05f || !TmClear(g, p + Flat(p - mid).normalized * 0.6f, p)) continue;   // room to stand there
                             spots.Add((x, p, mid, Flat(p - at).magnitude));
                         }
@@ -145,13 +215,21 @@ namespace LFPoke
         }
 
         /// <summary>The corners to walk round on her feet; as far as she can get, if that is nearer than this to the spot. Null: no way.</summary>
-        private List<Vector3> OwnWay(Giantess g, Vector3 at, Vector3 spot, float within)
+        private List<Vector3> OwnWay(Giantess g, Vector3 at, Vector3 spot, float within, bool part = false)   // part: a long straight piece she can't go all of, as far as she can
         {
-            if (TmClear(g, at, spot)) return new List<Vector3> { spot };
-            if (!WalkPlan(g, spot, false, out var o, out _)) return null;
+            bool plain = TmClear(g, at, spot); if (plain && Flat(spot - at).magnitude < 6f) return new List<Vector3> { spot };   // (farther: rather by the paths)
+            if (!WalkPlan(g, spot, false, out var o, out _)) return plain ? new List<Vector3> { spot } : null;
             var way = new List<Vector3>(); Vector3 last = at; bool all = true;
-            foreach (var q in o.legs.SelectMany(l => l.pts).Where(q => Flat(q - at).magnitude > 0.4f && Flat(q - spot).magnitude > 0.5f)) { Vector3 w = q; w.y = TmFloor(q, Mathf.Min(last.y + 1f, q.y + 0.3f)); if (!TmClear(g, last, w)) { all = false; break; } way.Add(w); last = w; }
+            foreach (var q in o.legs.SelectMany(l => l.pts).Where(q => Flat(q - at).magnitude > 0.4f && Flat(q - spot).magnitude > 0.5f)) { Vector3 w = q; w.y = TmFloor(q, Mathf.Min(last.y + 1f, q.y + 0.3f)); if (!TmClear(g, last, w))
+                {
+                    all = false; if (!part) break; float len = Flat(w - last).magnitude; Vector3 from = last;
+                    for (float k = len - 1.5f; k > 1.5f; k -= Mathf.Max(1.5f, len / 16f)) { Vector3 p = Vector3.Lerp(from, w, k / len); p.y = TmFloor(p, Mathf.Max(p.y, from.y) + 1f); if (TmClear(g, from, p)) { way.Add(p); last = p; break; } }
+                    break;
+                }
+                way.Add(w); last = w;
+            }
             if (all && TmClear(g, last, spot)) { way.Add(spot); return way; }
+            if (plain) return new List<Vector3> { spot };
             return way.Count > 0 && Flat(last - spot).magnitude < within ? way : null;
         }
 
@@ -164,18 +242,24 @@ namespace LFPoke
 
         private IEnumerator OwnWalk(Giantess g, List<Vector3> way, Vector3 face, float most, System.Func<bool> on)
         {
-            int leg = 0, again = 0; float look = Time.time + 0.5f; Vector3 end = way[way.Count - 1]; _tmFace = face == Vector3.zero ? g.transform.forward : face; _tmStop = 0.15f; _tmGoal = way[0]; _tmThrough = way.Count > 1; yield return null; yield return null;
+            int leg = 0, again = 0, back = 0; Vector3 from = g.GetPosition(); from.y = TmFloor(from, from.y + 0.3f); float look = Time.time + 0.5f; Vector3 end = way[way.Count - 1]; _tmFace = face == Vector3.zero ? g.transform.forward : face; _tmStop = 0.15f; _tmGoal = way[0]; _tmThrough = way.Count > 1; yield return null; yield return null;
             for (float t = 0f; t < most && on() && Time.time >= _poHold && (_tmGoing || TmBusy); t += Time.deltaTime)
             {
                 Vector3 at = g.GetPosition(); at.y = TmFloor(at, at.y + 0.3f); float left = Flat(way[leg] - at).magnitude;
-                if (leg < way.Count - 1 && CornerDone(g, way, leg, 1f)) { _tmGoal = way[++leg]; _tmThrough = leg < way.Count - 1; _tmPick = 0f; }
+                if (leg < way.Count - 1 && CornerDone(g, way, leg, 1f)) { from = left < 0.35f ? way[leg] : at; _tmGoal = way[++leg]; _tmThrough = leg < way.Count - 1; _tmPick = 0f; }
                 else if (Time.time > look && left > 0.8f && way.Count > 1 && !Tall && Time.time >= _doWait)
                 {   // off her way (pushed, or a thing moved): another way, never through the wall
                     look = Time.time + 0.4f;
                     if (!TmClear(g, at, way[leg]))
                     {
+                        // only beside her line (she turns in a curve; at a door or the foot of the stairs a few centimetres are enough): back onto it. The line itself was looked at before.
+                        Vector3 line = Flat(way[leg] - from); float len = line.magnitude, along = len > 0.1f ? Mathf.Clamp(Vector3.Dot(Flat(at - from), line) / len + 0.15f, 0f, len) : 0f; Vector3 q = len > 0.1f ? Vector3.Lerp(from, way[leg], along / len) : from; q.y = TmFloor(q, q.y + 0.3f);
+                        if (back < 5 && Flat(q - at).magnitude < 0.8f && Mathf.Abs(q.y - at.y) < 0.6f && TmClear(g, q, way[leg]))
+                        {
+                            back++; if (_debug.Value) Log.LogInfo($"[Tiny] {Flat(q - at).magnitude:0.00} m beside her line: back onto it"); way = new List<Vector3>(way); way.Insert(leg, q); look = Time.time + 1.2f; _tmGoal = q; _tmThrough = true; _tmPick = 0f; yield return null; continue;
+                        }
                         var other = again++ < 3 ? OwnWay(g, at, end, 0.3f) : null; Log.LogInfo($"[Tiny] something between her and her next corner ({left:0.0} m): " + (other != null ? "another way" : "she gives it up") + (_debug.Value ? $"; {_tmWhy}, height {at.y:0.00} to {way[leg].y:0.00}" : "")); if (other == null) break;
-                        way = other; leg = 0; look = Time.time + 1.5f; _tmGoal = way[0]; _tmThrough = way.Count > 1; _tmPick = 0f;
+                        way = other; leg = 0; from = at; look = Time.time + 1.5f; _tmGoal = way[0]; _tmThrough = way.Count > 1; _tmPick = 0f;
                     }
                 }
                 yield return null;

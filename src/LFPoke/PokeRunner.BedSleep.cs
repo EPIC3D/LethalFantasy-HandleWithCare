@@ -301,7 +301,7 @@ namespace LFPoke
         private void BedHead(Giantess g)
         {
             if (_bsW <= 0f || !_slOn || _bsSeat.bed == null) return; var h = g.animator.GetBoneTransform(HumanBodyBones.Head); if (h == null) return;
-            Vector3 axis = -Flat(_bsSeat.bed.forward).normalized, to = Vector3.ProjectOnPlane(_bsEye - h.position, axis); if (to.sqrMagnitude < 1e-4f) return;
+            Vector3 axis = -BedAlong(_bsSeat.bed), to = Vector3.ProjectOnPlane(_bsEye - h.position, axis); if (to.sqrMagnitude < 1e-4f) return;
             // how far it is turned already (the clip, her own gaze while she talks): her lips tell where her face points
             if (_bhG != g) { if (!MeshPick.MouthPoint(g, out var lip)) return; _bhG = g; _bhFace = h.InverseTransformPoint(lip); }
             Vector3 face = Vector3.ProjectOnPlane(h.TransformPoint(_bhFace) - h.position, axis); if (face.sqrMagnitude < 1e-8f) return;

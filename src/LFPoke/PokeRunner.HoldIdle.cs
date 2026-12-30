@@ -124,7 +124,7 @@ namespace LFPoke
             if (!_talkHidden.Value && !DialogueVisible(dm)) return;
             var l = pick[UnityEngine.Random.Range(0, pick.Length)];
             dm.AddDialgoue(new DialogueExpressionAndText(ch, l.e, l.key));
-            _nextTalk = Time.time + _talkCooldown.Value;
+            _nextTalk = Time.time + _talkCooldown.Value; if (ch == CharacterType.Akipo) AqHeard(l.key);
         }
 
         // ---------------------------------------------------------------- annoyed while holding you: her fingers close around you like bars (no squeeze)

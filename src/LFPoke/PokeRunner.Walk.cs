@@ -31,7 +31,7 @@ namespace LFPoke
 
         internal static bool Walking(Giantess g) => g != null && g.aiLogic != null && g.aiLogic.currentBehaviour is LobbyWalk;
 
-        internal static bool StepsHarmless(Giantess g) => Walking(g) || IsTiny(g) || DaSteps(g);
+        internal static bool StepsHarmless(Giantess g) => Walking(g) || IsTiny(g) || DaSteps(g) || JsSteps(g);
 
         private void UpdateWalkKey()
         {

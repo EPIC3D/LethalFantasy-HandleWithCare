@@ -15,7 +15,7 @@ namespace LFPoke
 {
     public partial class PokeRunner
     {
-        // ---------------------------------------------------------------- settings (BepInEx/config/com.epicopy.lfpoke.cfg)
+        // ---------------------------------------------------------------- settings (BepInEx/config/HandleWithCare.cfg, see Settings.cs)
         private ConfigEntry<bool> _enabled, _checkUI, _debug;
         internal static bool DebugOn;   // (for the static helpers: the debug switch as it is now)
         private ConfigEntry<float> _reactionSeconds, _calmDelay, _calmPerSecond, _volume;

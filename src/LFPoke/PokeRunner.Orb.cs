@@ -27,7 +27,7 @@ namespace LFPoke
 
         // ---------------------------------------------------------------- what you have found
         private static HashSet<string> _found; private static readonly HashSet<string> _foundNew = new HashSet<string>();
-        private static string FoundFile => Path.Combine(BepInEx.Paths.ConfigPath, "com.epicopy.lfpoke.found.txt");
+        private static string _foundFile; private static string FoundFile => _foundFile ??= Settings.PathOf(".found.txt");
         private static HashSet<string> FoundSet()
         {
             if (_found != null) return _found;

@@ -159,9 +159,9 @@ namespace LFPoke
                         if (awake && gestT < 0f && Time.time > gestAt && Time.time < awakeTill - 3f) { gest = gest == 2 ? Random.Range(3, 5) : Random.value < 0.5f ? 2 : 7 - gest; if (lies[gest].IsValid()) gestT = 0f; gestAt = Time.time + Random.Range(4f, 7f); }
                         // in her sleep, now and then: over onto her side (in a double bed towards the middle) for a while, and back
                         bool still = !_bcOn && (_bsOn || _tpTouch) || why != null;
-                        if (_bcOn && turn1 == 0 && !still && lies[0].IsValid()) { turn1 = s.bed.InverseTransformPoint(s.p).x > 0f ? 1 : -1; turnT = SlBack; }   // (to you: PokeRunner.BedCaress.cs)
+                        if (_bcOn && turn1 == 0 && !still && lies[0].IsValid()) { turn1 = BedSide(s) > 0f ? 1 : -1; turnT = SlBack; }   // (to you: PokeRunner.BedCaress.cs)
                         if (!awake && !still && turn1 == 0 && lies[0].IsValid() && Time.time > turnAt)
-                        { float at0 = s.bed.InverseTransformPoint(s.p).x; turn1 = Mathf.Abs(at0) > 0.55f ? at0 > 0f ? 1 : -1 : Random.value < 0.5f ? 1 : -1; turnT = SlBack; turnHold = Time.time + Random.Range(22f, 45f); Log.LogInfo("[Tiny] turns over in her sleep"); }
+                        { float at0 = s.bed.InverseTransformPoint(s.p).x; turn1 = Mathf.Abs(at0) > 0.55f ? BedSide(s) > 0f ? 1 : -1 : Random.value < 0.5f ? 1 : -1; turnT = SlBack; turnHold = Time.time + Random.Range(22f, 45f); Log.LogInfo("[Tiny] turns over in her sleep"); }
                         if (turn1 != 0)
                         {
                             bool stay1 = !still && (_bcOn || Time.time < turnHold); float side = turn1 > 0 ? SlSideL : SlSideR;
@@ -190,7 +190,7 @@ namespace LFPoke
                     {   // first her legs come up, then she turns with them, then she leans back
                         lie.SetTime(lieT); float turn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.55f, 2.8f, lieT));
                         p = Vector3.Lerp(p, s.bed.TransformPoint(SitBedLie(s) - new Vector3(Mathf.Sign(SitBedLie(s).x) * _bcSlide * Mathf.SmoothStep(0f, 1f, _bcW), 0f, 0f)), turn);
-                        g.SetRotation(Quaternion.Slerp(Quaternion.LookRotation(s.d), Quaternion.LookRotation(Flat(s.bed.forward)), turn));
+                        g.SetRotation(Quaternion.Slerp(Quaternion.LookRotation(s.d), Quaternion.LookRotation(BedAlong(s.bed)), turn));
                     }
                     all.SetInputWeight(0, 1f - lieW); all.SetInputWeight(1, lieW * (1f - Mathf.SmoothStep(0f, 1f, sleepW))); 
                     float down = lieW * Mathf.SmoothStep(0f, 1f, sleepW), over = down * Mathf.SmoothStep(0f, 1f, _slTurn), calm = down - over, up1 = calm * Mathf.SmoothStep(0f, 1f, awakeW), g1 = 0f;
@@ -223,6 +223,12 @@ namespace LFPoke
         private const float BedHips = -0.2f;   // her hips along the bed, so that her head lies on the pillow
         private bool _slOn, _slSaid; private float _slW;
         private bool TinyLate { get { float h = Mathf.Repeat(_tinyClock, TinyDay) / 60f; return h >= 20f || h < 5f; } }
+        // Houses called "Flipped" are mirrored (x scale -1), and the beds in them: there Transform.right points the other way than the bed's own x axis.
+        private static Vector3 BedRight(Transform b) => Flat(b.TransformVector(Vector3.right)).normalized;
+        private static Vector3 BedAlong(Transform b) => Flat(b.TransformVector(Vector3.forward)).normalized;
+        /// <summary>Her side of the bed as seen in the world: 1 = to the right of its middle, looking along it (as she lies), -1 = to the left.</summary>
+        private static float BedSide(Seat s) => Mathf.Sign(s.bed.InverseTransformPoint(s.p).x) * (Vector3.Dot(Vector3.Cross(Vector3.up, BedAlong(s.bed)), BedRight(s.bed)) < 0f ? -1f : 1f);
+
         /// <summary>Where her hips lie, in the bed's own space: in the middle, in a double bed on her side of it.</summary>
         private static Vector3 SitBedLie(Seat s)
         {
@@ -235,12 +241,12 @@ namespace LFPoke
             {
                 if (!(c is BoxCollider) || !c.name.StartsWith("Bed_0", System.StringComparison.Ordinal) || !seen.Add(c.transform)) continue;
                 var b = c.transform; BoxCollider m = null; foreach (var x in b.GetComponents<BoxCollider>()) if (m == null || x.size.z > m.size.z) m = x;
-                if (m == null || m.size.z < 1.5f || b.up.y < 0.95f) continue;
+                if (m == null || m.size.z < 1.5f || b.TransformVector(Vector3.up).normalized.y < 0.95f) continue;
                 _siBeds.Add(m);
                 foreach (float side in new[] { 1f, -1f })
                 foreach (float along in new[] { BedHips, -0.05f, 0.2f })   // (a bedside table may be in the way)
                 {
-                    Vector3 p = b.TransformPoint(new Vector3(m.center.x + side * (m.size.x * 0.5f - 0.14f), m.center.y + m.size.y * 0.5f, along)), d = Flat(b.right * side).normalized, to = p + d * SitFront;
+                    Vector3 p = b.TransformPoint(new Vector3(m.center.x + side * (m.size.x * 0.5f - 0.14f), m.center.y + m.size.y * 0.5f, along)), d = BedRight(b) * side, to = p + d * SitFront;
                     float floor = TmFloor(to, at.y + 0.5f), high = p.y - floor; if (high < 0.3f || high > 0.75f || Mathf.Abs(floor - at.y) > 0.3f) continue;
                     SitAdd(new Seat { p = p, d = d, floor = floor, bed = b }, at, (late ? -5f : -1.5f) + (along - BedHips));
                 }
@@ -385,7 +391,7 @@ namespace LFPoke
             foreach (var m in _siBeds)
             {
                 if (m == null) continue; var b = m.transform; Vector3 l = b.InverseTransformPoint(s.p) - m.center; if (Mathf.Abs(l.x) > m.size.x * 0.5f + 0.1f || Mathf.Abs(l.z) > m.size.z * 0.5f + 0.1f) continue;
-                if (Vector3.Dot(s.d, Flat(b.right * Mathf.Sign(l.x)).normalized) < 0.95f) return false;
+                if (Vector3.Dot(s.d, BedRight(b) * Mathf.Sign(l.x)) < 0.95f) return false;
                 s.bed = b; return true;
             }
             return true;

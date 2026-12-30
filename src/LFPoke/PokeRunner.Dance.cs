@@ -156,7 +156,7 @@ namespace LFPoke
             }
         }
 
-        /// <summary>Her steps in the dance are for the ears and the ground only: no shock wave throws you, nothing hurts. (And a moment after it: the last one is still on its way.)</summary>
+        /// <summary>Her steps in the dance are for the ears and the ground only: no shock wave throws you, nothing hurts (only right beside her foot you are pushed away: DaPush). (And a moment after it: the last one is still on its way.)</summary>
         private static bool DaSteps(Giantess g) => !(_daLight is null) && g != null && _daLight == g && Time.time < _daLightTill;
         private static Giantess _daLight; private static float _daLightTill;
 
@@ -166,7 +166,17 @@ namespace LFPoke
         private void DaLand(Giantess g, bool right, float u)
         {
             var arm = DaFoot(g, right); arm.stepFootEvent = Armature.StepEvent.Step;
-            var t = g.animator.GetBoneTransform(right ? HumanBodyBones.RightFoot : HumanBodyBones.LeftFoot); if (t == null) return; float k = 1f - Mathf.Clamp01(Vector3.Distance(PlayerDriver.GetPlayerPosition(), t.position) / (4f * u)); if (k > 0.05f) Sig("Jolt", 0.5f * k);
+            var t = g.animator.GetBoneTransform(right ? HumanBodyBones.RightFoot : HumanBodyBones.LeftFoot); if (t == null) return; float k = 1f - Mathf.Clamp01(Vector3.Distance(PlayerDriver.GetPlayerPosition(), t.position) / (4f * u)); if (k > 0.05f) Sig("Jolt", 0.5f * k); DaPush(g, t.position, u);
+        }
+
+        private const float DaPushFar = 0.5f, DaPushUnder = 0.2f; private float _daPushed;   // hip heights from the foot that comes down: pushed away; as good as under it: harder
+        /// <summary>Right beside the foot that comes down you are pushed away from it (a step or two farther off nothing happens: you can watch her dance).</summary>
+        private void DaPush(Giantess g, Vector3 foot, float u)
+        {
+            var pl = PlayerDriver.LocalPlayer; if (pl == null || pl.controller == null || pl.footGrabbed || pl.stunned || pl.killed || Time.time < _daPushed) return;
+            Vector3 at = pl.transform.position, off = Flat(at - foot); float far = off.magnitude / u; if (far > DaPushFar || Mathf.Abs(at.y - g.GetPosition().y) > 0.4f * u) return;
+            Vector3 body = Flat(at - g.GetPosition()); off = (off.sqrMagnitude > 0.01f ? off.normalized : Vector3.zero) + (body.sqrMagnitude > 0.01f ? body.normalized : Vector3.zero) * 0.7f; off = off.sqrMagnitude > 0.01f ? off.normalized : g.transform.right;   // (away from the foot, and out from between her legs)
+            float hard = far < DaPushUnder ? 1.2f : Mathf.Lerp(1f, 0.6f, Mathf.InverseLerp(DaPushUnder, DaPushFar, far)); _daPushed = Time.time + 0.9f; pl.Knockup(off, hard); CameraShake.Shake(0.35f, 0.5f * hard); Log.LogInfo($"[Dance] her foot comes down {far:0.00} hip heights from you: pushed away ({hard:0.0})");
         }
 
         /// <summary>LateUpdate: in this dance one foot is always on the ground, so the lower one is put where her soles were as she stood.</summary>

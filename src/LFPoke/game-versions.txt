@@ -1,0 +1,2 @@
+# Game versions this release was tested with (read by the LethalFantasy Mod Manager).
+1.0.3

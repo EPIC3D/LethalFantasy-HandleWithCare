@@ -14,7 +14,7 @@ namespace LFPoke
     /// </summary>
     public partial class PokeRunner
     {
-        private sealed class Held { public GameObject copy, thing; public Vector3 mid, size; public bool food; public float shown = 1f; public string name; }
+        private sealed class Held { public GameObject copy, thing; public Vector3 mid, size; public bool food; public float shown = 1f; public string name; public Vector3 from; public Quaternion turned; public float easeAt = -9f; }
         private Held _cuMine, _cuHers; private DestructibleProp _cuAim; private float _cuAimAt; private bool _cuGive, _cuMay, _cuItem, _cuPour; private int _cuUsed = -9;
 
         // ---------------------------------------------------------------- taking, putting down, giving
@@ -29,7 +29,7 @@ namespace LFPoke
             for (int i = _cuEaten.Count - 1; i >= 0; i--) if (Time.time >= _cuEaten[i].at) { if (_cuEaten[i].o != null) _cuEaten[i].o.SetActive(true); _cuEaten.RemoveAt(i); }
             bool may = FreeButForHer(pl) && !InputTaken && !(AimedFoot != null && Time.frameCount - AimedFootFrame <= 2);
             if (_cuMine != null && pl.footGrabbed) { CupBack(ref _cuMine, pl.transform.position); return; }
-            if (PourTick()) return; BdTick(); NiTick(pl);
+            if (PourTick()) return; BdTick(); NiTick(pl); WaTick(pl);
             bool big = pl.playerScale.GetModifiedValue >= 0.7f;   // (shrunk: a bottle is as big as you)
             _cuMay = may; if (BarrelTick(pl, cam, may)) { _cuAim = null; _bkAim = null; _cuGive = _cuPour = _cuItem = false; return; }
             if (Time.time >= _cuAimAt)
@@ -91,7 +91,7 @@ namespace LFPoke
         {
             var o = new GameObject("HWC.Cup"); var mesh = from.sharedMesh; bool food = mesh.name.StartsWith("Food_", System.StringComparison.Ordinal);
             o.AddComponent<MeshFilter>().sharedMesh = mesh; o.AddComponent<MeshRenderer>().sharedMaterials = from.GetComponent<MeshRenderer>().sharedMaterials;
-            Vector3 s = thing != null ? from.transform.lossyScale : Vector3.one; var b = mesh.bounds; float big = food ? Mathf.Max(b.size.x * s.x, b.size.y * s.y, b.size.z * s.z) : b.size.y * s.y;
+            Vector3 s = thing != null ? from.transform.lossyScale : Vector3.one; var b = mesh.bounds; float big = food ? Mathf.Max(Mathf.Abs(b.size.x * s.x), b.size.y * s.y, Mathf.Abs(b.size.z * s.z)) : b.size.y * s.y;
             s *= Mathf.Min(1f, (food ? 0.13f : 0.14f) / Mathf.Max(0.001f, big)); o.transform.localScale = s;   // (the game's cups are as big as jugs)
             return new Held { copy = o, thing = thing, food = food, size = s, mid = food ? b.center : new Vector3(0f, b.center.y, 0f), name = mesh.name };   // a cup is held round its axis, not round the middle of cup and handle
         }
@@ -319,7 +319,7 @@ namespace LFPoke
         /// <summary>Right before rendering: it lies in your palm where the game's own would, as big as that one; a slimmer one closer to the palm.</summary>
         private void CupInPalm(Transform t, Transform hand)
         {
-            var a = CupHoldAs(_cuMine.food); var b = _cuMine.copy.GetComponent<MeshFilter>().sharedMesh.bounds; Vector3 own = Vector3.Scale(b.size, _cuMine.size);
+            var a = CupHoldAs(_cuMine.food); var b = _cuMine.copy.GetComponent<MeshFilter>().sharedMesh.bounds; Vector3 own = Vector3.Scale(b.size, _cuMine.size); own.x = Mathf.Abs(own.x); own.z = Mathf.Abs(own.z);   // (out of a mirrored house its x size is negative)
             float k = Mathf.Min(a.size.y / Mathf.Max(0.001f, own.y), 1.15f * Mathf.Max(a.size.x, a.size.z) / Mathf.Max(0.001f, Mathf.Max(own.x, own.z)));
             Quaternion q = hand.rotation * Quaternion.Euler(a.turn); Vector3 up = q * Vector3.up, foot = hand.TransformPoint(a.at) + q * (a.mid - Vector3.up * a.size.y * 0.5f);   // its foot stands where the foot of the game's one is
             Vector3 palm = _midR != null ? (_palmR.position + _midR.position) * 0.5f : _palmR.position, to = Vector3.ProjectOnPlane(palm - (foot + up * a.size.y * 0.3f), up);
@@ -332,7 +332,7 @@ namespace LFPoke
         {
             var t = _cuMine.copy.transform; Vector3 f = Flat(cam.transform.forward).normalized; if (f == Vector3.zero) f = Flat(cam.transform.up).normalized;
             normal = -t.up; fingers = Vector3.ProjectOnPlane(_cuTip * (f + Vector3.Cross(Vector3.up, f) * 0.25f), normal).normalized;
-            var b = _cuMine.copy.GetComponent<MeshFilter>().sharedMesh.bounds; r = Mathf.Min(b.extents.x * _cuMine.size.x, b.extents.z * _cuMine.size.z); c = t.position + t.rotation * CupFoot(_cuMine);
+            var b = _cuMine.copy.GetComponent<MeshFilter>().sharedMesh.bounds; r = Mathf.Min(Mathf.Abs(b.extents.x * _cuMine.size.x), Mathf.Abs(b.extents.z * _cuMine.size.z)); c = t.position + t.rotation * CupFoot(_cuMine);
         }
         /// <summary>The middle of its foot, from its own origin, not turned.</summary>
         private static Vector3 CupFoot(Held h) { var b = h.copy.GetComponent<MeshFilter>().sharedMesh.bounds; return Vector3.Scale(new Vector3(h.mid.x, b.min.y, h.mid.z), h.size); }
@@ -381,6 +381,7 @@ Vector3 r = Vector3.Cross(Vector3.up, f); t.rotation = Quaternion.AngleAxis(-14f
             var h = _cuHers.copy.transform; Vector3 size = _cuHers.size * Mathf.Max(0.01f, _cuHers.shown), open = Vector3.ProjectOnPlane(grip - mid.position, up); if (open.sqrMagnitude < 1e-6f) open = palm;
             h.localScale = size; h.rotation = Quaternion.LookRotation(Vector3.Cross(-open.normalized, up), up);   // (the handle, at -x, away from her knuckles)
             h.position = grip - h.rotation * Vector3.Scale(_cuHers.mid, size);
+            float ease = (Time.time - _cuHers.easeAt) / 0.3f; if (ease < 1f) { ease = Mathf.SmoothStep(0f, 1f, ease); h.position = Vector3.Lerp(_cuHers.from, h.position, ease); h.rotation = Quaternion.Slerp(_cuHers.turned, h.rotation, ease); }   // (from where it lay into her hand)
         }
     }
 }

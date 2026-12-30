@@ -86,6 +86,7 @@ namespace LFPoke
             if (TinyInArms)
             {
                 var bed = BedAimed(); var pl = PlayerDriver.LocalPlayer; Seat seat = default; bool on = bed != null && pl != null && !_tinyEnd && !(_twAt > 0f) && BedSeat(bed, pl.transform.position, out seat); var g = TinyHeld;
+                if (bed != null && !on) Log.LogInfo($"[Tiny] no place for her on {bed.name}: {_siBeds.Count} beds near, {_siSeats.Count} seats, scale {bed.lossyScale}");
                 bool asleep = AsHeld; if (asleep) { _poDoze = _dozeK = 0f; _asArms = false; }
                 TinyDrop(); if (on && _tlRun == null) BedPut(g, seat, asleep); else if (asleep) { Log.LogInfo("[Bed] on her feet: she wakes up"); TinyGesture(g, "hwc_yawn", ExpressionEnum.Happy, ExpressionEnum.MouthA); } return;
             }
@@ -139,13 +140,63 @@ namespace LFPoke
             {
                 Vector3 p = a + d * (len * i / n); p.y = y; float f = TmFloor(p, y + TmStep);
                 if (Mathf.Abs(f - y) > TmStep) { _tmIn = null; _tmRise = f - y; return false; }
+                if (f - y > 0.25f) { var on = TmOnThing(new Vector3(p.x, f, p.z)); if (on != null) { _tmIn = on; return false; } }   // (she doesn't walk over beds and boxes)
                 y = f; if (low && !TallFits(new Vector3(p.x, y, p.z))) return false;
                 if (i % 5 != 0 && i != n) continue;
                 p.y = y; Vector3 o = q + Vector3.up * 0.2f, way = p - q; q = p;   // (piece by piece, along the slope)
                 int hits = Physics.CapsuleCastNonAlloc(o + Vector3.up * 0.55f, o + Vector3.up * (low ? 2.6f : 1.2f), low ? 0.3f : 0.18f, way.normalized, TmHits, way.magnitude, ~(LayerMask.GetMask("Item", "ItemColliders") | 1 << AttachToGroundBase.groundLayer), QueryTriggerInteraction.Ignore);
-                for (int h = 0; h < hits; h++) { var c = TmHits[h].collider; if (!c.name.StartsWith("HWC.", System.StringComparison.Ordinal) && !WalkIgnores(c) && c.GetComponentInParent<Giantess>() != g && !DoorPass(c)) { _tmIn = c; return false; } }
+                for (int h = 0; h < hits; h++) { var c = TmHits[h].collider; if (!c.name.StartsWith("HWC.", System.StringComparison.Ordinal) && !WalkIgnores(c) && c.GetComponentInParent<Giantess>() != g && !DoorPass(c) && !(i <= 5 && TmHits[h].distance <= 0f && TmOutOf(c, a, d))) { _tmIn = c; return false; } }
             }
             return Mathf.Abs(y - b.y) < TmStep;
+        }
+
+        /// <summary>What she would stand on here, if that is a bed or some small thing, and no floor or stairs.</summary>
+        private static Collider TmOnThing(Vector3 p)
+        {
+            if (!Physics.Raycast(p + Vector3.up * 0.1f, Vector3.down, out var h, 0.2f, ~(LayerMask.GetMask("Item", "ItemColliders") | 1 << AttachToGroundBase.groundLayer), QueryTriggerInteraction.Ignore)) return null;
+            var c = h.collider; return c.name.StartsWith("Bed_0", System.StringComparison.Ordinal) || Mathf.Max(c.bounds.size.x, c.bounds.size.z) < 1.6f && c.GetComponentInParent<DestructibleProp>() != null ? c : null;
+        }
+
+        private static readonly RaycastHit[] TmWalls = new RaycastHit[24];
+        /// <summary>A wall (or anything else that is nobody's body) between this spot, at the height of her chest, and there.</summary>
+        private static bool TmWall(Vector3 spot, Vector3 there)
+        {
+            Vector3 a = spot + Vector3.up * 1f, d = there - a; int n = Physics.RaycastNonAlloc(a, d.normalized, TmWalls, d.magnitude, ~(LayerMask.GetMask("Item", "ItemColliders") | 1 << AttachToGroundBase.groundLayer), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) { var c = TmWalls[i].collider; if (!c.name.StartsWith("HWC.", System.StringComparison.Ordinal) && !WalkIgnores(c) && c.GetComponentInParent<Giantess>() == null && c.GetComponentInParent<PlayerDriver>() == null) return true; }
+            return false;
+        }
+
+        /// <summary>She stands in a giant foot (it was put down on her, or she came too near): it is in the way whichever way she looks. Away from its middle she may always go. The same with a small thing (a barrel, a stool), not with a wall or a table.</summary>
+        private static bool TmOutOf(Collider c, Vector3 a, Vector3 d) => (c.GetComponentInParent<Giantess>() != null || Mathf.Max(c.bounds.size.x, c.bounds.size.z) < 1.3f) && Vector3.Dot(d, Flat(a - c.bounds.center)) > 0f;
+
+        private static readonly Collider[] TmOver = new Collider[32];
+        /// <summary>A twin's body where she stands (or would stand).</summary>
+        private static Collider TmInBody(Giantess g, Vector3 p)
+        {
+            int n = Physics.OverlapCapsuleNonAlloc(p + Vector3.up * 0.4f, p + Vector3.up * 1.4f, 0.2f, TmOver, ~(LayerMask.GetMask("Item", "ItemColliders") | 1 << AttachToGroundBase.groundLayer), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) { var x = TmOver[i].GetComponentInParent<Giantess>(); if (x != null && x != g && !TmOver[i].name.StartsWith("HWC.", System.StringComparison.Ordinal)) return TmOver[i]; }
+            return null;
+        }
+
+        /// <summary>Part of a scene (`_tlRun` stays its own): if she stands in a twin's foot, a few steps out of it, and she turns to it again.</summary>
+        private System.Collections.IEnumerator TmStepOff(Giantess g)
+        {
+            if (g == null || TmBusy || _tkGraph.IsValid() || !TmFree()) yield break;
+            Vector3 at = g.GetPosition(); at.y = TmFloor(at, at.y + 0.3f); Vector3 aside = at; TmAround(g, ref aside, 2f); var c = TmInBody(g, at); if (c == null && Flat(aside - at).magnitude < 0.05f) yield break;
+            Vector3 mid = c != null ? c.bounds.center : at - Flat(aside - at), away = Flat(aside - at); if (away.magnitude < 0.05f) away = Flat(at - mid); if (away.magnitude < 0.01f) away = -g.transform.forward; away = Flat(away).normalized;
+            Vector3 spot = default; bool found = false;
+            foreach (float r in new[] { 0.9f, 1.3f, 1.8f })
+            {
+                foreach (float a in new[] { 0f, 25f, -25f, 50f, -50f, 80f, -80f, 115f, -115f, 150f, -150f, 180f })
+                {
+                    Vector3 p = at + Quaternion.AngleAxis(a, Vector3.up) * away * r; p.y = TmFloor(p, at.y + TmStep); Vector3 q = p; TmAround(g, ref q, 1f);
+                    if ((q - p).magnitude > 0.05f || TmInBody(g, p) != null || !TmClear(g, at, p)) continue; spot = p; found = true; break;
+                }
+                if (found) break;
+            }
+            Log.LogInfo($"[Tiny] she stands in {(c != null ? c.name : "a foot")}: " + (found ? $"{Flat(spot - at).magnitude:0.0} m out of it" : "no way out; " + _tmWhy)); if (!found) yield break;
+            bool On() => g != null && !_tmCome && TmFree();
+            var walk = OwnWalk(g, new List<Vector3> { spot }, Flat(mid - spot).normalized, 8f, On); while (walk.MoveNext()) yield return walk.Current;
         }
 
         /// <summary>The point to walk at now: you, or the farthest point of your way she can see.</summary>
@@ -181,14 +232,14 @@ namespace LFPoke
         private void TinyWalkTick(Giantess g)
         {
             TinyTapTick();
-            if (TinyInArms) { _tmTrail.Clear(); return; }
+            if (TinyInArms) { _tmTrail.Clear(); _bkWay.Clear(); return; }
             TmTrail();
             var pl = PlayerDriver.LocalPlayer; float dt = Time.deltaTime; if (dt <= 0f) return;
             bool kiss = _tmStop > 0f, may = (TmFree() || _lpOn && GpMini && _gpStep == Gp.Up && _tmGoal != null) && !Pocket && !InputTaken && !_tpTouch && Time.time >= _poHold && (kiss || _tlRun == null);
             Vector3 at = g.GetPosition(), you = _tmGoal ?? (pl != null ? pl.transform.position : at), d = Flat(you - at); float far = d.magnitude, up = Mathf.Abs(you.y - at.y), near = kiss ? _tmStop : Tall ? TmNear * 1.5f : _loOn ? 0.95f : TmNear, away = Tall ? TmFar * 1.5f : _loOn ? 1.6f : EvRoams ? EvLeash : TmFar, youFar = pl != null ? Flat(pl.transform.position - at).magnitude : 0f;
             if (_tmGoal == null) { _tmYouV = Mathf.Lerp(_tmYouV, Mathf.Min(10f, Flat(you - _tmYou).magnitude / dt), 1f - Mathf.Exp(-8f * dt)); _tmYou = you; } else _tmYouV = 0f;
             UpThere(g, pl, at, far, kiss);
-            if (_tgIdle && (_tmCome || _tmFollow && youFar > away && !_tuOn)) _tgStop = true;   // (she has time to finish only while you stay)
+            if (_tgIdle && (_tmCome || _tmFollow && youFar > (SwOn ? SwFar : away) && !_tuOn)) _tgStop = true;   // (she has time to finish only while you stay)
             bool there = far < near && up < 1.5f;
             if (TmStopping && (!may || !kiss && _tmYouV > 1.5f && far > near && _tmT < 0.7f))
             {   // something else, or you walk on: back into the walk
@@ -208,7 +259,7 @@ namespace LFPoke
                 {
                     _tmPick = Time.time + 0.2f; _tmHasTo = true; if (_tmGoal != null) _tmTo = you; else _tmHasTo = TmAim(g, at, you);
                     if (_tmHasTo) _tmNo = false;
-                    else if (!_tmNo) { _tmNo = true; _tmCome = false; Log.LogInfo($"[Tiny] no way to you ({far:0.0} m, {you.y - at.y:0.0} m up)"); TinyShake(1.5f, 2f); if (far > 5f) UpWhere(); }
+                    else if (!_tmNo) { bool comes = _tmCome; _tmNo = true; _tmCome = false; Log.LogInfo($"[Tiny] no way to you ({far:0.0} m, {you.y - at.y:0.0} m up)"); if (!kiss && BkTry(g, comes)) return; TinyShake(1.5f, 2f); if (far > 5f) UpWhere(); }
                 }
                 if (_tmHasTo)
                 {
@@ -260,7 +311,7 @@ namespace LFPoke
                 _tnFloor = TinyFloorAt(p, Mathf.Max(had, ground) + TmStep, ground);   // (TinyStand holds her there)
                 float to = (float.IsNaN(_tnFloor) ? ground : _tnFloor) - ((Vector3)TnYOff.Invoke(g, null)).y;   // downhill the game would let her float after it
                 p.y = to > p.y ? to : Mathf.MoveTowards(p.y, to, 5f * dt); TnYTo(g) = to; TnYVel(g) = 0f;
-                g.SetPosition(p);
+                g.SetPosition(p); BkMark(p);
             }
             _tmW = Mathf.MoveTowards(_tmW, _tmV > 0.05f || _tmSet == 1 || TmStopping ? 1f : _tmTurnW * (_tmSpin != 0 ? 1f : 0.6f), dt / 0.25f);
             // her steps: as long and as quick as this speed needs

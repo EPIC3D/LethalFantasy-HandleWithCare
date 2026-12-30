@@ -36,16 +36,18 @@ namespace LFPoke
             Giantess g = null; foreach (var x in AllGiantesses()) if (IsAkipo(x)) g = x; if (g == null || g.animator == null) return;
             string why = NiBusy(g, pl, test || potion); float yaw = 0f;
             if (why == null && !NiRoom(g, want == 2, out yaw, out why)) { why = "no room: " + why; _niLook = now + 5f; if (potion) _niNo = now + 8f; }
+            if (why != null && potion && now < _niFrom + 240f) _bdSleepy = Mathf.Max(_bdSleepy, now + 45f);   // (the potion waits until she can lie down)
             if (why != null) { if (why != _niWhy) { _niWhy = why; Log.LogInfo($"[Rest] she would {(want == 2 ? "sleep" : "sit down")}, but: {why}"); } return; }
             _niWhy = null; _niTestTill = 0f; _niPotion = potion && !test; StartCoroutine(want == 2 ? NiRun(g, yaw, test) : NiSitRun(g, yaw, test));
         }
-        private float _niNo;
+        private float _niNo, _niFrom = -999f;
 
         private string NiBusy(Giantess g, PlayerDriver pl, bool now)
         {
-            if (!_baCarry && _baG is null && _baRun == null && CanAnimate(g) && !Fidgeting(g) && g.aiLogic.nextBehaviourQueue.behaviour == null && RoamNoAllowed(g) && !IsClimbing() && !HangingNow && !GpOn && _gpWait == null) { } else return "busy";
+            if (!_baCarry && _baG is null && _baRun == null && CanAnimate(g) && !Fidgeting(g) && g.aiLogic.nextBehaviourQueue.behaviour == null && RoamNoAllowed(g) && !IsClimbing() && !HangingNow && !GpOn && _gpWait == null) { }
+            else return "busy (" + (_baCarry ? "you carry a barrel" : !(_baG is null) || _baRun != null ? "a scene has her" : !CanAnimate(g) ? "not in her idle" : Fidgeting(g) ? "a fidget" : g.aiLogic.nextBehaviourQueue.behaviour != null ? "the game wants her" : "you are busy") + ")";
             if (_tinyWant || _sgOn || _bdKind != Potion.None || _itOn || _blOn || _blShame) return "something is about to happen with her"; if (TinyClipOf("hwc_lie_ground") == null || TinyClipOf("hwc_lie_ground_up") == null) return "no clip";
-            if (pl == null || OnHer(g, pl.transform.position, HipUnit(g))) return "you are on her"; if (DialogueManager.Instance != null && DialogueManager.Instance.IsInProgress) return "talking"; if (now) return null;
+            if (pl == null || OnHer(g, pl.transform.position, HipUnit(g))) return "you are on her"; if (DialogueManager.Instance != null && DialogueManager.Instance.IsInProgress && !(now && Time.time > _niFrom + 12f)) return "talking"; if (now) return null;
             if (_followG == g) return "she is with you"; if (_busyUntil.TryGetValue(g, out float b) && b > Time.time) return "you have just touched her"; float t = Time.time;
             return !(_bdG is null) && (t < _bdTickle || t < _bdHic || t < _bdBrisk || t < _bdLove || t < _bdRain || t < _bdGlow || _bdSnAt >= 0f || _bdGrow > 0f) ? "a potion" : null;
         }
@@ -306,6 +308,7 @@ namespace LFPoke
         private void NiTell(float u) => Log.LogInfo($"[Rest] clip against ground, in hip heights: seat {_niSeatGap / u:0.000}, feet {_niGap[0] / u:0.000} {_niGap[1] / u:0.000}, hands {_niGap[2] / u:0.000} {_niGap[3] / u:0.000} (after the seat was put down)");
 
         /// <summary>Near the ground her seat is let down onto it, and then the feet and hands that are close to it are laid on it; whatever is in the ground comes out.</summary>
+        private static float NiFloor(Giantess g, Vector3 p) { float y = AttachToGroundBase.GetGroundPosition(p).y; return IsTiny(g) && !float.IsNaN(_tnFloor) ? Mathf.Max(y, _tnFloor) : y; }   // (small: the boards of a house)
         private void NiGround(Giantess g)
         {
             if (_niSeat == null || _niAll <= 0f) return; var an = g.animator; float u = HipUnit(g); var hips = an.GetBoneTransform(HumanBodyBones.Hips); if (hips == null) return;
@@ -315,14 +318,14 @@ namespace LFPoke
             {
                 Transform a = an.GetBoneTransform(NiLimbs[i][0]), b = an.GetBoneTransform(NiLimbs[i][1]), c = an.GetBoneTransform(NiLimbs[i][2]); if (a == null || b == null || c == null || _niEnds[i] == null || !MeshPick.LowestOf(_niEnds[i], out y)) continue;
                 float o = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 0.75f, (c.position - a.position).magnitude / Mathf.Max(1e-4f, (b.position - a.position).magnitude + (c.position - b.position).magnitude))); open = Mathf.Min(open, o);
-                up = Mathf.Max(up, (AttachToGroundBase.GetGroundPosition(c.position).y - y) * (1f - o));
+                up = Mathf.Max(up, (NiFloor(g, c.position) - y) * (1f - o));
             }
             if (up > 0f) hips.position += Vector3.up * up * _niAll;
-            if (MeshPick.LowestOf(_niSeat, out y)) { float gap = _niSeatGap = y - AttachToGroundBase.GetGroundPosition(hips.position).y; hips.position += Vector3.down * gap * (gap <= 0f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.13f * u, 0.38f * u, gap))) * (gap <= 0f ? 1f : open) * _niAll; }
+            if (MeshPick.LowestOf(_niSeat, out y)) { float gap = _niSeatGap = y - NiFloor(g, hips.position); hips.position += Vector3.down * gap * (gap <= 0f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.13f * u, 0.38f * u, gap))) * (gap <= 0f ? 1f : open) * _niAll; }
             for (int i = 0; i < 4; i++)
             {
                 Transform a = an.GetBoneTransform(NiLimbs[i][0]), b = an.GetBoneTransform(NiLimbs[i][1]), c = an.GetBoneTransform(NiLimbs[i][2]); if (a == null || b == null || c == null || _niEnds[i] == null || !MeshPick.LowestOf(_niEnds[i], out y)) continue;
-                float gap = _niGap[i] = y - AttachToGroundBase.GetGroundPosition(c.position).y, near = gap <= 0f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f * u, 0.14f * u, gap)); float want = gap * near;
+                float gap = _niGap[i] = y - NiFloor(g, c.position), near = gap <= 0f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f * u, 0.14f * u, gap)); float want = gap * near;
                 if (i < 2)
                 {
                     if (_debug.Value && !_niSleeps && Time.time > _niLegLog) { if (i == 1) _niLegLog = Time.time + 0.25f; Log.LogInfo($"[Rest] {(i == 0 ? "left" : "right")} leg {open:0.00} free, she is up by {up / u:0.000}, sole {gap / u:0.000}, put right by {_niFix[i] / u:0.000}, seat {_niSeatGap / u:0.000}"); }

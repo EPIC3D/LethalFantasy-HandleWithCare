@@ -60,6 +60,7 @@ namespace LFPoke
                 HoldFidgets(g); if (end == WdTo && (_tmCome || !There())) { end = Mathf.Min(end, t + 0.7f); Log.LogInfo("[Water] that will do: " + (_tmCome ? "you call" : "it is gone")); }
                 float k = Mathf.SmoothStep(0f, 1f, (t - WdFrom) / 0.7f); c.SetTime(t); _tkOut.SetWeight(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Mathf.Min(t - WdFrom, end - t) / 0.6f)));
                 if (t < WdFrom + 0.8f) { Vector3 p = Vector3.Lerp(from, near, k); p.y = g.GetPosition().y; g.SetPosition(p); g.SetRotation(Quaternion.Slerp(g.GetRotation(), to, k)); }   // (the last few centimetres: her way ends clear of it)
+                else if (t > end - 0.7f) { Vector3 p = Vector3.Lerp(g.GetPosition(), from, Mathf.SmoothStep(0f, 1f, (t - end + 0.7f) / 0.6f)); p.y = g.GetPosition().y; g.SetPosition(p); }   // (and back again: so close she touches the barrel, and it would be in her way whichever way she goes)
                 _wdOn = t > WdFrom + 0.3f && t < end - 0.9f;
                 if (t > sip && t < end - 1.2f)
                 {

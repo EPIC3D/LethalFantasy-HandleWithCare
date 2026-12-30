@@ -77,7 +77,7 @@ namespace LFPoke
                     if (skip-- > 0) continue;   // (there was no way to this spot the last time)
                     var way = OwnWay(g, at, p, 0.3f);   // (one search a time: it may take long)
                     if (way == null) { _viTry[d.k] = ++tries; if (tries % 3 == 0) _viSeen[d.k] = now; else _viNext = now + 15f; if (_debug.Value) Log.LogInfo("[House] she would like to look into one, but finds no way in"); return false; }
-                    _viSeen[d.k] = now; _viNext = now + Random.Range(200f, 320f); _tgIdle = false; Log.LogInfo($"[House] she goes and looks into a house, {d.far:0.0} m away, {way.Count - 1} corners"); _tlRun = StartCoroutine(TinyVisitRun(g, way)); return true;
+                    _viDoor = d.k; _viSeen[d.k] = now; _viNext = now + Random.Range(200f, 320f); _tgIdle = false; Log.LogInfo($"[House] she goes and looks into a house, {d.far:0.0} m away, {way.Count - 1} corners"); _tlRun = StartCoroutine(TinyVisitRun(g, way)); return true;
                 }
                 if (tries % 3 != 0) { _viTry[d.k] = 0; _viSeen[d.k] = now; }   // (no spot left to try)
             }
@@ -91,7 +91,7 @@ namespace LFPoke
             new[] { ("MEADOW_2", DialogueExpression.Happy) },                                                                 // This place is such a small gem
             new[] { ("ETERNALNIGHT_FIRST_1_1", DialogueExpression.Shocked) },                                                 // Whoa… this place is… kinda spooky…   (the last one: only late)
         };
-        private int _viSaid = -1;
+        private int _viSaid = -1; private KinematicPhysicsBody _viDoor;
         /// <summary>In there: a word about it, now and then, if you are near enough to hear it.</summary>
         private void VisitSay(Giantess g)
         {
@@ -111,7 +111,11 @@ namespace LFPoke
                 Log.LogInfo("[House] she is in"); Found("visit"); VisitSay(g); _tgIdle = true; _tgStop = false; var look = TinyGestureRun(g, "hwc_look_explore", ExpressionEnum.Happy, ExpressionEnum.MouthO, false, null); while (look.MoveNext()) yield return look.Current;
                 if (!_tmFollow) { _tqAlone = Mathf.Min(_tqAlone, Time.time - TqAlone); _tqNext = Time.time + 2f; _siNext = Mathf.Min(_siNext, Time.time + 12f); }   // (what is on the tables? else: a seat)
             }
-            else Log.LogInfo("[House] she leaves it");
+            else
+            {
+                Log.LogInfo("[House] she leaves it");
+                if (On() && _viDoor != null) { _viTry.TryGetValue(_viDoor, out int tries); _viTry[_viDoor] = ++tries; if (tries % 3 != 0) { _viSeen.Remove(_viDoor); _viNext = Time.time + 40f; } }   // (she couldn't get in: another spot in there, soon)
+            }
             if (_tlRun == run) _tlRun = null;
         }
     }

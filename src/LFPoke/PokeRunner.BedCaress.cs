@@ -112,12 +112,12 @@ namespace LFPoke
         private void BedRestArm(Giantess g, float w, bool top1)
         {
             if (w <= 0f || _bsSeat.bed == null) return;
-            var bed = _bsSeat.bed; float sx = Mathf.Sign(bed.InverseTransformPoint(_bsSeat.p).x); bool rh = sx > 0f == top1; var an = g.animator;
+            var bed = _bsSeat.bed; float sx = Mathf.Sign(bed.InverseTransformPoint(_bsSeat.p).x); bool rh = BedSide(_bsSeat) > 0f == top1; var an = g.animator;
             var upper = an.GetBoneTransform(rh ? HumanBodyBones.RightUpperArm : HumanBodyBones.LeftUpperArm); var lower = an.GetBoneTransform(rh ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm); var hand = an.GetBoneTransform(rh ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand);
             var mid = an.GetBoneTransform(rh ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal); var index = an.GetBoneTransform(rh ? HumanBodyBones.RightIndexProximal : HumanBodyBones.LeftIndexProximal);
             var little = an.GetBoneTransform(rh ? HumanBodyBones.RightLittleProximal : HumanBodyBones.LeftLittleProximal) ?? an.GetBoneTransform(rh ? HumanBodyBones.RightRingProximal : HumanBodyBones.LeftRingProximal); var head = an.GetBoneTransform(HumanBodyBones.Head);
             if (upper == null || lower == null || hand == null || mid == null || index == null || little == null || head == null) return;
-            Vector3 top = -Flat(bed.forward).normalized, her = Flat(bed.right).normalized * sx, up = Vector3.up, f = mid.position - hand.position, palm = Vector3.Cross(index.position - little.position, f) * (rh ? -1f : 1f);
+            Vector3 top = -BedAlong(bed), her = BedRight(bed) * sx, up = Vector3.up, f = mid.position - hand.position, palm = Vector3.Cross(index.position - little.position, f) * (rh ? -1f : 1f);
             if (f.sqrMagnitude < 1e-8f || palm.sqrMagnitude < 1e-14f) return;
             Vector3 at = head.position - her * 0.17f - top * 0.1f; at.y = _bsSeat.p.y + 0.06f;   // before her chin, on the bed
             Vector3 fingers = (top * 0.8f - her * 0.35f).normalized, elbow = -top - her * 0.5f - up * 0.3f;
@@ -141,7 +141,7 @@ namespace LFPoke
             { float rest = Mathf.SmoothStep(0f, 1f, _bcW) * Mathf.SmoothStep(0f, 1f, _slTurn) * _slDown; BedRestArm(g, rest, false); BedRestArm(g, rest, true); }
             bool reach = _bcOn && _bcHand && _slTurn > 0.95f && _bcW >= 1f;
             _bcArm = Mathf.MoveTowards(_bcArm, reach ? 1f : 0f, dt / (reach ? 1.4f : 1f)); if (_bcArm <= 0f || _bsSeat.bed == null) { _bcT = 0f; return; }
-            var bed = _bsSeat.bed; float sx = Mathf.Sign(bed.InverseTransformPoint(_bsSeat.p).x); bool rh = sx > 0f; var an = g.animator;   // (she faces -x: her right arm is the upper one)
+            var bed = _bsSeat.bed; float sx = Mathf.Sign(bed.InverseTransformPoint(_bsSeat.p).x); bool rh = BedSide(_bsSeat) > 0f; var an = g.animator;   // (she faces -x: her right arm is the upper one)
             var upper = an.GetBoneTransform(rh ? HumanBodyBones.RightUpperArm : HumanBodyBones.LeftUpperArm); var lower = an.GetBoneTransform(rh ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm); var hand = an.GetBoneTransform(rh ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand);
             var mid = an.GetBoneTransform(rh ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal); var index = an.GetBoneTransform(rh ? HumanBodyBones.RightIndexProximal : HumanBodyBones.LeftIndexProximal);
             var little = an.GetBoneTransform(rh ? HumanBodyBones.RightLittleProximal : HumanBodyBones.LeftLittleProximal) ?? an.GetBoneTransform(rh ? HumanBodyBones.RightRingProximal : HumanBodyBones.LeftRingProximal);
@@ -150,7 +150,7 @@ namespace LFPoke
             float w = Mathf.SmoothStep(0f, 1f, _bcArm), was = _bcT; if (_bcArm >= 1f) _bcT = Mathf.Repeat(_bcT + dt, BcRound);
             if (_bcArm >= 1f && reach) { _bcNear = true; if (was == 0f || _bcT < was) { _petNear = true; PetRustle(Random.Range(0.45f, 0.7f) * (1f - 0.5f * _bsK), 1f); } }
             float turn = _bcT / BcRound * 2f * Mathf.PI, cos = Mathf.Cos(turn), sin = Mathf.Sin(turn);
-            Vector3 top = -Flat(bed.forward).normalized, her = Flat(bed.right).normalized * sx, up = Vector3.up;
+            Vector3 top = -BedAlong(bed), her = BedRight(bed) * sx, up = Vector3.up;
             // small slow rounds on your hair, wide along it, narrow across
             Vector3 p = _bsEye + top * (0.1f + 0.035f * cos) + up * (0.1f + 0.006f * sin) + her * (0.01f + 0.015f * sin), skull = _bsEye - her * 0.09f + top * 0.02f;
             Vector3 fingers = (-her + top * 0.3f - up * 0.2f).normalized, f = mid.position - hand.position, palm = Vector3.Cross(index.position - little.position, f) * (rh ? -1f : 1f);

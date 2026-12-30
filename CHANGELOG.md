@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.11.1
+
+Tested against LethalFantasy beta 1.0.3.
+
+> **Your settings are kept, in a file with a new name.** `com.epicopy.lfpoke.cfg` is now
+> `HandleWithCare.cfg` (in `BepInEx\config`). The mod renames it by itself at the first start,
+> along with the two files that remember what you have found. There is nothing for you to do.
+
+Akipo has been given more of a mind of her own, at every size.
+
+### New
+
+- **Small Akipo** goes for walks and rather takes the paths than squeezing along the walls. Walk with her
+  for a while.
+- She asks you things now and then, and **your nod or shake of the head counts** in more places.
+- She has many new gestures, and shows more of what she thinks.
+- Take no notice of her for long, and she lets you know. In more ways than one.
+- A bottle she really can't stand may not stay in your hand.
+- When she is sleepy she looks for a bed upstairs as well, or in the next house. Without one she makes do.
+- There is somewhere new to stroke her.
+- **In between small and big** she is no longer just passing the time: she sits down with you, looks at
+  things, helps herself to bottles, and with the right one in her she gets playful.
+- **At her usual size**, called away from her place and left alone, she finds something to do and makes her
+  own way home. (Setting `Lobby.OwnWay`.)
+- One kind of bottle does something quite different to her when it comes in a **barrel**. How many you pour
+  in matters. Keep an eye on her feet.
+
+### Fixed
+
+- Three sleepy bottles in a barrel: she yawned on and on and never lay down.
+- Some beds could not be used: she was put down on the floor beside them.
+- Small Akipo no longer gets stuck between barrels, crates and tables, at a twin's foot, or at the bottom of
+  some stairs. If there is no way home at all, she gets there anyhow.
+- She no longer walks up onto beds, or reaches for a twin through a wall.
+- She no longer goes from one visit to the twins straight to the next.
+- Her head no longer trembles when you pick her up right after she has become small.
+- Shrinking back to her usual size could play the growing animation. After growing on all fours it now has
+  its sound and sparkles, too.
+- Big Akipo's dance: you are only pushed away right beside her foot.
+- In the hug, voices are muffled only once it is completely dark.
+- A small hitch every few seconds when she wanted something she could not reach is gone.
+
+### Good to know
+
+- 14 more animations are in the mod (63 now), again based on Adobe Mixamo. See the notes in the README.
+- Coming from 0.10.0 or older? Please read the note on updating at 0.11.0 below, too.
+
 ## 0.11.0 – until midnight
 
 Tested against LethalFantasy beta 1.0.3.

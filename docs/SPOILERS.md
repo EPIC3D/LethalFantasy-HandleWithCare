@@ -3,7 +3,7 @@
 > **Spoilers ahead.** Half the fun of this mod is finding things out yourself. Each section starts
 > with a small hint; open the box only if you want the whole answer.
 
-Works for Handle With Care **0.11.0** (LethalFantasy beta 1.0.3).
+Works for Handle With Care **0.11.1** (LethalFantasy beta 1.0.3).
 
 The same hints are in the game: look for the rose-coloured orb near the notice board in the lobby.
 
@@ -355,6 +355,10 @@ Small Akipo:
 
 - **G** at her takes her in your arms and puts her down again; **G twice** and she follows you.
 - Pat her head. Stay near a twin with her, and the twin may pick her up.
+- Take no notice of her for a while: she asks, crosses her arms, then pushes you or throws something, and sulks in the end. Turn to
+  her, or stroke her head, and all is well.
+- She goes for walks; walk beside her for a while and she has something to say. Nod or shake your head when she asks you something.
+- Her shoulders can be stroked, too.
 - She opens doors, looks into houses, gets thirsty and curious, and helps herself to what stands about.
 - Put her on a bed and she lies down. Asleep, she can be taken up and laid on another bed; put her on her feet and she wakes.
 - In a double bed, lie down beside her (**E**), or sit down with her on the edge first and wait for her question.
@@ -391,7 +395,7 @@ flowchart TD
   works stronger.
 - The books and scrolls (**E**) are notes on the bottles.
 - She learns what each one does, and may turn down what she doesn't care for. Pat her while one works and she grows fond of it.
-  A third within a few minutes is too many, unless she likes it.
+  A third within a few minutes is too many, unless she likes it. One she can't stand at all she may take from you and smash.
 - **Barrels:** for Akipo at her usual size. Pour up to three bottles into an open barrel (**E**), carry it to her and set it down.
   Two kinds work together, the same one again makes it stronger; growing and shrinking undo each other.
 - Small Akipo fits *into* a barrel.
@@ -407,6 +411,7 @@ flowchart TD
 | **rainbow + glowing** | small fireworks out of her hair |
 | **growing + hiccups** | every hiccup leaves her a little bigger |
 | **green + brown**, in a barrel (big) | her sole itches. **Nod**: a game of tag. **Shake your head**: she steps on you; jump quickly to wriggle free |
+| **brown**, in a barrel (big) | full of energy, she jumps for joy. One bottle: on the spot. Two: also from place to place, onto a house, or towards you. Three: and a great crash at the end. Don't stand right under her feet |
 | **2 x shrinking**, poured into her mouth asleep | she becomes small and sleeps on |
 
 </details>
@@ -437,6 +442,8 @@ flowchart TD
   bottle in a barrel for big Akipo takes her to the same size.
 - Growing poured over her while she is tiny on your palm, or small Akipo put into a barrel with two of them: she grows until
   midnight, stage by stage. Have some room around you.
+- At about three metres she kneels down with you if you stay near, and helps herself to bottles. After a **yellow** or **brown** one she
+  comes and tosses you into the air; jump when you have had enough.
 - At her foot **E**, or **G** at the stone: she takes you up on her palms. Jump and she puts you down.
 - **G** at a house: she goes there and stomps it. Really big, **G twice**: she picks it up.
 - She trips now and then. Don't stand behind her.

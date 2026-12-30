@@ -70,7 +70,7 @@ namespace LFPoke
 
         private void PotionReset()
         {
-            FunReset(); _poDrowsy = 0f; HcEnd(false); _poKind = _blCarry = Potion.None; _poTickle = _poGlow = _poLove = _poBrisk = 0f; _poSleepy = false; _szMul = 1f; _bdTall = false; _pkPalm = false; _pgAt = -1f; _lvOn = false; _lvK = _lvHugAt = -1f; _lpOn = _lpShame = _loKissed = false; _loShame = 0f; SlReset(); _lpHugAt = -1f; MixReset(); StrongReset(); KnReset();
+            _aq = null; IgReset(); FunReset(); YtReset(); _poDrowsy = 0f; HcEnd(false); _poKind = _blCarry = Potion.None; _poTickle = _poGlow = _poLove = _poBrisk = 0f; _poSleepy = false; _szMul = 1f; _bdTall = false; _pkPalm = false; _pgAt = -1f; _lvOn = false; _lvK = _lvHugAt = -1f; _lpOn = _lpShame = _loKissed = false; _loShame = 0f; SlReset(); _lpHugAt = -1f; MixReset(); StrongReset(); KnReset();
         }
 
         /// <summary>Every frame while she is small and not changing right now (Update). True: her size changes now.</summary>
@@ -90,7 +90,7 @@ namespace LFPoke
                 TinyLifeEnd(); _tinyRun = StartCoroutine(TinyResize(g, 1f)); return true;
             }
             PocketPlay(g, _pkPalm && TinyInArms && _pgAt < 0f && !PourOn);
-            PotionMood(g); LpTick(g); LvTick(g); DrowsyTick(g); HicTick(g); MixTick(g); SneezeAgain(); SneezeTick(g); StrongTick(g); AsTick(g); KnTick(); CarryTick(now); DipThen(); LoveTick(g); SlTick(g);
+            PotionMood(g); LpTick(g); LvTick(g); DrowsyTick(g); HicTick(g); MixTick(g); SneezeAgain(); SneezeTick(g); StrongTick(g); AsTick(g); KnTick(); CarryTick(now); DipThen(); LoveTick(g); SlTick(g); AqTick(g);
             if (_poKind == Potion.None || now < _poAt) return false;
             if (now > _poGiveUp) { Log.LogInfo("[Potion] never got the chance: " + _poKind); _poKind = Potion.None; return false; }
             var k = _poKind; if ((_poStrong || (k == Potion.Sleepy || k == Potion.Sneeze) && Pocket) && StrongHeld(g, k)) return false;
@@ -120,13 +120,13 @@ namespace LFPoke
             switch (k)
             {
                 case Potion.Tickle: _poTickle = now + 22f; _poLaugh = now + 6f; SayIdle(CharacterType.Akipo, new[] { ("AKIPO_DIALOGUE_GROW_END_31_1", DialogueExpression.Happy), ("AKIPO_DIALOGUE_FOOTGRAB_GRAB_FOOT_1", DialogueExpression.Happy), ("AKIPO_DIALOGUE_WALKING_ACCIDENT_STOMP_1", DialogueExpression.Happy) }, true); break;   // Hehe, that tickles / Hey! That tickles! / What an odd tickle…
-                case Potion.Glow: _poGlow = now + 60f; SayIdle(CharacterType.Akipo, new[] { ("AKIPO_DIALOGUE_LEVELSTART_GENERIC_3_1", DialogueExpression.Glowing), ("AKIPO_DIALOGUE_GROW_END_15_1", DialogueExpression.Glowing), ("AKIPO_DIALOGUE_RECOIL_START_4", DialogueExpression.Smile) }, true); break;   // The magic is making my skin all tingly… / Oh wow… that tingling sensation… / What a pretty glow…
+                case Potion.Glow: _poGlow = now + 60f; YtDrunk(90f); TinyReply("hwc_excited", 1f, false); SayIdle(CharacterType.Akipo, new[] { ("AKIPO_DIALOGUE_LEVELSTART_GENERIC_3_1", DialogueExpression.Glowing), ("AKIPO_DIALOGUE_GROW_END_15_1", DialogueExpression.Glowing), ("AKIPO_DIALOGUE_RECOIL_START_4", DialogueExpression.Smile) }, true); break;   // The magic is making my skin all tingly… / Oh wow… that tingling sensation… / What a pretty glow…
                 case Potion.Love: _poLove = now + 60f; _loSayAt = now + 18f; _loRows = 0; _poHeart = now; _tlKissNext = _tlCloseNext = now + 2f; SayIdle(CharacterType.Akipo, new[] { ("AKIPO_DIALOGUE_GROW_START1_7", DialogueExpression.Happy), ("AKIPO_DIALOGUE_GROW_END_66_1", DialogueExpression.Smug), ("AKIPO_DIALOGUE_EVENT_FMASSAGE_IDLE_HIGHTENSION_3", DialogueExpression.Smug) }, true); break;   // My heart is hammering! / My heart is really beating! / Oh be still my beating heart…
                 case Potion.Hiccup: _poHic = now + 45f; _hicNext = now + 0.5f; break;
                 case Potion.Rainbow: _poRain = now + 60f; TinySmile(ExpressionEnum.Happy, ExpressionEnum.MouthA, 3f); SayIdle(CharacterType.Akipo, One("AKIPO_DIALOGUE_GROW_START1_10", DialogueExpression.Glowing), true); break;   // I can feel it flowing!
                 case Potion.Sneeze: _poSneeze = now + 60f; _poSnNext = now + 14f; if (strong) _tlRun = StartCoroutine(SneezeRun(g, 1 + 2 * Much(k))); else SneezeStart(g); break;
                 case Potion.Sleepy: _tlRun = StartCoroutine(PotionSleepRun(g)); break;
-                case Potion.Brisk: _poBrisk = now + 90f; TinySmile(ExpressionEnum.Happy, ExpressionEnum.MouthA, 3f); SayIdle(CharacterType.Akipo, One("AKIPO_DIALOGUE_GROW_START1_10", DialogueExpression.Glowing), true); break;   // I can feel it flowing!
+                case Potion.Brisk: _poBrisk = now + 90f; YtDrunk(90f); TinyReply("hwc_excited", 1f, false); TinySmile(ExpressionEnum.Happy, ExpressionEnum.MouthA, 3f); SayIdle(CharacterType.Akipo, One("AKIPO_DIALOGUE_GROW_START1_10", DialogueExpression.Glowing), true); break;   // I can feel it flowing!
                 default: TinyLifeEnd(); _tinyRun = StartCoroutine(TinyResize(g, k == Potion.Grow ? SizeTall : Tall ? 1f : strong ? SizeCrumb : SizePocket)); return true;
             }
             if (strong) StrongMood(k);
@@ -201,16 +201,24 @@ namespace LFPoke
         /// <summary>No bed near when she drank it: she stays sleepy till there is one.</summary>
         private void DrowsyTick(Giantess g)
         {
-            float now = Time.time; if (now >= _poDrowsy || now < _drNext || _poKind != Potion.None) return; _drNext = now + 1.5f;
+            float now = Time.time; if (now >= _poDrowsy) return; BwFresh(); if (now < _drNext || _poKind != Potion.None) return; _drNext = now + 1.5f;
             if (_siOn || _szMul != 1f || !TmFree() || TmBusy || _tlRun != null || _tkGraph.IsValid()) return;
-            bool near = false; foreach (var c in Physics.OverlapSphere(g.GetPosition(), SitReach + 1.5f, ~0, QueryTriggerInteraction.Ignore)) if (c is BoxCollider && c.name.StartsWith("Bed_0", System.StringComparison.Ordinal)) { near = true; break; }
+            bool near = BwNear(g), may = !_tmCome && !InputTaken; if (!near && may && now < _bwSince + BwLong) { var bed = BwNext(g); if (bed != null) { _drNext = now + 5f; _tlRun = StartCoroutine(BwHunt(g, bed)); return; } _drNext = now + 6f; }   // (none here: to the next house with one)
+            if (may && now > _bwSince + (near ? BwLong : BwAwake) && BwGround(g)) { _drNext = now + 20f; return; }   // (awake long enough: then without a bed)
             if (near) { _drNext = now + 7f; _tlRun = StartCoroutine(PotionBedRun(g)); }
             else if (now > _drYawn) { _drYawn = now + Random.Range(25f, 40f); TinyGesture(g, "hwc_yawn", ExpressionEnum.Happy, ExpressionEnum.MouthA); }
         }
         private IEnumerator PotionBedRun(Giantess g)
         {
             yield return null; _poSleepy = true; Log.LogInfo("[Potion] sleepy: she looks for a bed");
-            var sit = TinySitRun(g); bool more = true; while (more) { more = sit.MoveNext(); if (_siOn) _poSleepy = false; if (more) yield return sit.Current; }
+            var me = _tlRun; bool sat = false;
+            for (int go = 0; go < 2; go++)
+            {
+                var sit = TinySitRun(g); bool more = true; while (more) { more = sit.MoveNext(); if (_siOn) { _poSleepy = false; sat = true; } if (more) yield return sit.Current; }
+                if (sat || go > 0 || g == null || !TmFree() || TmBusy || _tkGraph.IsValid() || _tmCome || _szMul != 1f || _tinyEnd) break;
+                _tlRun = me; var walk = BwGo(g); while (walk.MoveNext()) yield return walk.Current; if (_bwWay == null) { if (g != null && TmFree() && !_tmCome) BwGiveUp(g.GetPosition()); break; }   // (not straight there: round the corners, up the stairs)
+            }
+            if (!sat) { _tlRun = null; _drNext = Time.time + 3f; }
             _poSleepy = false;
         }
 
@@ -348,7 +356,7 @@ namespace LFPoke
             var pl = PlayerDriver.LocalPlayer; var cam = Camera.main;
             if (pl == null || cam == null || pl.footGrabbed || pl.stunned || pl.killed || Time.frameCount - Plugin_Active.HeldFrame <= 3) { HcEnd(false); return; }   // (a twin has you now, or something hit you)
             if (_hcDownAt >= 0f && !(_tinyEnd || _twAt > 0f || !Tall)) { HcDownTick(pl); return; }
-            ZeroFall(pl); if (_tinyEnd || _twAt > 0f || !Tall) { HcEnd(true); return; } if (InputTaken) return;
+            ZeroFall(pl); if ((_tinyEnd && !_ytOn) || _twAt > 0f || !Tall) { HcEnd(true); return; } if (YtTick(g, pl)) return; if (InputTaken) return;
             bool holds = LvHolds; if (holds && Time.time - _hcAt > 0.6f && HcJump()) LvNo();
             if (!holds && Time.time - _hcAt > 0.6f && HcJump() || _tinyEnd || _twAt > 0f || !Tall) { HcEnd(true); return; }
             float now = Time.time; if (now - _hcAt < 1f) return;
@@ -411,7 +419,7 @@ namespace LFPoke
 
         private void HcEnd(bool down)
         {
-            if (!_hcOn) return; _lvK = _lvHugAt = -1f; HcStop(); var pl = PlayerDriver.LocalPlayer;
+            if (!_hcOn) return; _lvK = _lvHugAt = -1f; _ytOn = _ytPlay = false; HcStop(); var pl = PlayerDriver.LocalPlayer;
             if (down && pl != null && TinyG != null && Tall && !_tinyEnd && !(_twAt > 0f))
             {   // she bends down with you and sets you on your feet
                 if (_hcDownAt >= 0f) return;
@@ -457,7 +465,7 @@ namespace LFPoke
                 void Bend(HumanBodyBones b, float a) { var x = an.GetBoneTransform(b); if (x != null) x.rotation = Quaternion.AngleAxis(a * low, r) * x.rotation; }
                 Bend(HumanBodyBones.Spine, 26f); Bend(HumanBodyBones.Chest, 16f); Bend(HumanBodyBones.Neck, -6f);
             } if (kiss > 0f) LvBend(an, r, f, kiss);
-            HcArm(an, true, f, -r, w, kiss - 0.7f * low); HcArm(an, false, f, r, w, kiss - 0.7f * low); if (_hcStands) return;
+            YtPose(g, out float toss, out float high); HcArm(an, true, f, -r, w, kiss + toss - 0.7f * low); HcArm(an, false, f, r, w, kiss + toss - 0.7f * low); if (_hcStands) return;
             // you lie across both her arms, before the middle of her, your eyes as high as her shoulders: her face is right above you
             Vector3 eye = (ul.position + ur.position) * 0.5f + (f * 0.4f - r * 0.03f + Vector3.up * 0.02f) * _szMul;
             if (kiss > 0f) { var hd = an.GetBoneTransform(HumanBodyBones.Head); if (hd != null) eye = Vector3.Lerp(eye, hd.position + (f * LvGap + Vector3.up * 0.045f) * _szMul, kiss); }   // (she lifts you up, face to face)
@@ -466,6 +474,7 @@ namespace LFPoke
             {   // both her arms round you, as in her hug in the lap: one hand on your back, the other below it (at different heights: they don't cross through each other)
                 HcHold(an, false, eye + f * 0.2f - Vector3.up * 0.34f - r * 0.05f, f, r, hug * w); HcHold(an, true, eye + f * 0.2f - Vector3.up * 0.64f + r * 0.03f, f, -r, hug * w);
             }
+            eye += Vector3.up * high;   // (in the air: PokeRunner.TallToss.cs)
             Vector3 body = eye - (cam.transform.position - pl.transform.position);
             if (_hcDownAt >= 0f) body = Vector3.Lerp(body, _hcDownTo, Mathf.SmoothStep(0f, 1f, (td - 0.25f) / (HcDownLen - 0.3f)));
             pl.transform.position = Vector3.Lerp(_hcFrom, body, w);
