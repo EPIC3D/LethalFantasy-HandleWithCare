@@ -1,6 +1,13 @@
 <p align="center">
-  <img src="docs/assets/handle_with_care_banner.svg" width="600" alt="LethalFantasy – Handle With Care: Don't poke and boop!">
+  <img src="docs/assets/handle_with_care_banner.png" alt="LethalFantasy Handle With Care" width="600">
 </p>
+
+<p align="center">
+  <img src="https://img.shields.io/github/downloads/EPIC3D/LethalFantasy-HandleWithCare/total?color=green&label=Total%20Downloads" alt="Total Downloads">
+  <img src="https://img.shields.io/github/downloads/EPIC3D/LethalFantasy-HandleWithCare/latest/total?color=blue&label=Latest%20Release" alt="Latest Release Downloads">
+</p>
+
+<br>
 
 # LethalFantasy – Handle With Care
 
